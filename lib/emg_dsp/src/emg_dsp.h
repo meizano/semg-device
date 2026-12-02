@@ -19,6 +19,7 @@ static const uint8_t  FRAME_VERSION   = 1;
 static const uint8_t  SYNC0           = 0xA5;
 static const uint8_t  SYNC1           = 0x5A;
 static const float    EMG_PI          = 3.14159265358979323846f;
+static const float    ADC_MID         = 2048.0f;  // mid-scale of the 12-bit ADC; normalised = counts / ADC_MID
 
 // Frame layout, little-endian:
 //   [0]  0xA5  [1] 0x5A          sync
@@ -68,11 +69,31 @@ struct Biquad {
   }
 };
 
+// Scalar Kalman step (random-walk model), optional. Works in normalised units
+// (counts / ADC_MID). Same update as the Python DeployableFilter in semg-pp-ml:
+// predict p += q, gain k = p / (p + r), update x += k (z - x), p *= (1 - k).
+struct ScalarKalman {
+  float q = 1e-4f, r = 1e-3f;  // process and measurement variance, normalised units
+  float x = 0, p = 0;
+  bool primed = false;
+
+  inline float step(float z) {
+    if (!primed) { x = z; p = r; primed = true; }  // first sample primes the state
+    p += q;
+    float k = p / (p + r);
+    x += k * (z - x);
+    p *= (1.0f - k);
+    return x;
+  }
+};
+
 // Per-channel envelope: high-pass 20 Hz -> mains notch -> low-pass 150 Hz -> square.
 // Same structure as the OYMotion EMGFilters envelope used by the old firmware,
 // but designed for the real sample rate.
 struct ChannelFilter {
   Biquad hp, nt, lp;
+  ScalarKalman kf;
+  bool useKalman = false;   // off by default; the sketch does not enable it
   bool primed = false;
 
   void init(float fs, float hpHz, float notchHz, float notchQ, float lpHz) {
@@ -81,9 +102,17 @@ struct ChannelFilter {
     nt.notch(fs, notchHz, notchQ);
     lp.lowpass(fs, lpHz, BUTTERWORTH_Q);
     primed = false;
+    kf.primed = false;
   }
 
-  // Band-passed signal in ADC counts (high-pass 20 Hz -> notch -> low-pass 150 Hz).
+  // Enable the Kalman step with the given variances (normalised units). Call after init().
+  void setKalman(float q, float r) {
+    kf.q = q; kf.r = r; kf.primed = false;
+    useKalman = true;
+  }
+
+  // Band-passed signal in ADC counts (high-pass 20 Hz -> notch -> low-pass 150 Hz),
+  // then the optional Kalman step.
   inline float filter(uint16_t raw) {
     float x = (float)raw;
     if (!primed) {
@@ -93,7 +122,9 @@ struct ChannelFilter {
       hp.z2 = hp.b2 * x;
       primed = true;
     }
-    return lp.step(nt.step(hp.step(x)));
+    float y = lp.step(nt.step(hp.step(x)));
+    if (useKalman) y = kf.step(y / ADC_MID) * ADC_MID;
+    return y;
   }
 
   // Squared filtered signal, the value sent in the frame.

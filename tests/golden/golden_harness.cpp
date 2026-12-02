@@ -3,7 +3,9 @@
 // Build (PC, any C++11 compiler):
 //   g++ -std=c++11 -O2 -I ../../lib/emg_dsp/src golden_harness.cpp -o golden_harness
 // Run:
-//   golden_harness <raw.bin> <filtered.txt> <features.txt> <window> <step> <zc_thr> <ssc_thr>
+//   golden_harness <raw.bin> <filtered.txt> <features.txt> <window> <step> <zc_thr> <ssc_thr> [kq kr]
+//
+// kq kr (optional) enable the scalar Kalman step with those variances (normalised units).
 //
 // raw.bin      uint16 little-endian, interleaved [sample][6 channels], 12-bit ADC counts.
 // filtered.txt one line per sample: 6 values, the band-passed signal divided by 2048
@@ -19,10 +21,11 @@
 #include "emg_features.h"
 
 int main(int argc, char** argv) {
-  if (argc != 8) {
-    fprintf(stderr, "usage: %s raw.bin filtered.txt features.txt window step zc_thr ssc_thr\n", argv[0]);
+  if (argc != 8 && argc != 10) {
+    fprintf(stderr, "usage: %s raw.bin filtered.txt features.txt window step zc_thr ssc_thr [kq kr]\n", argv[0]);
     return 2;
   }
+  const bool useKalman = (argc == 10);
   const size_t W = (size_t)atoi(argv[4]), S = (size_t)atoi(argv[5]);
   const float zc_thr = (float)atof(argv[6]), ssc_thr = (float)atof(argv[7]);
   const float FS = 1000.0f;
@@ -37,7 +40,10 @@ int main(int argc, char** argv) {
 
   // Same parameters as emg_1khz.ino: HP 20 Hz, notch 50 Hz (Q 5), LP 150 Hz.
   emg::ChannelFilter filt[emg::NUM_CH];
-  for (int c = 0; c < emg::NUM_CH; c++) filt[c].init(FS, 20.0f, 50.0f, 5.0f, 150.0f);
+  for (int c = 0; c < emg::NUM_CH; c++) {
+    filt[c].init(FS, 20.0f, 50.0f, 5.0f, 150.0f);
+    if (useKalman) filt[c].setKalman((float)atof(argv[8]), (float)atof(argv[9]));
+  }
 
   std::vector<float> y(N * 6);
   FILE* ff = fopen(argv[2], "w");
