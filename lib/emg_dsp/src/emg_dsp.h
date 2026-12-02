@@ -1,7 +1,10 @@
 // emg_dsp.h -- filters and frame packing for emg_1khz.ino
 //
 // Plain C++ with no Arduino dependencies, so the same code can be compiled
-// on a PC to test the frame format against emg_bridge.py.
+// on a PC to test the frame format against emg_bridge.py and the golden
+// vectors in tests/golden (Python side: semg-pp-ml, deployable preprocessing).
+//
+// Library layout: lib/emg_dsp/ is an Arduino library (library.properties, src/).
 
 #pragma once
 #include <stdint.h>
@@ -15,6 +18,7 @@ static const uint8_t  SCANS_PER_FRAME = 10;     // 10 samples per channel = 10 m
 static const uint8_t  FRAME_VERSION   = 1;
 static const uint8_t  SYNC0           = 0xA5;
 static const uint8_t  SYNC1           = 0x5A;
+static const float    EMG_PI          = 3.14159265358979323846f;
 
 // Frame layout, little-endian:
 //   [0]  0xA5  [1] 0x5A          sync
@@ -51,15 +55,15 @@ struct Biquad {
     z1 = z2 = 0;
   }
   void lowpass(float fs, float f0, float q) {
-    float w = 2.0f * (float)M_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
+    float w = 2.0f * EMG_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
     set((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
   }
   void highpass(float fs, float f0, float q) {
-    float w = 2.0f * (float)M_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
+    float w = 2.0f * EMG_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
     set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
   }
   void notch(float fs, float f0, float q) {
-    float w = 2.0f * (float)M_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
+    float w = 2.0f * EMG_PI * f0 / fs, c = cosf(w), al = sinf(w) / (2.0f * q);
     set(1, -2 * c, 1, 1 + al, -2 * c, 1 - al);
   }
 };
@@ -79,7 +83,8 @@ struct ChannelFilter {
     primed = false;
   }
 
-  inline uint32_t envelope(uint16_t raw) {
+  // Band-passed signal in ADC counts (high-pass 20 Hz -> notch -> low-pass 150 Hz).
+  inline float filter(uint16_t raw) {
     float x = (float)raw;
     if (!primed) {
       // Start the high-pass in steady state for this DC level, so the
@@ -88,7 +93,12 @@ struct ChannelFilter {
       hp.z2 = hp.b2 * x;
       primed = true;
     }
-    float y = lp.step(nt.step(hp.step(x)));
+    return lp.step(nt.step(hp.step(x)));
+  }
+
+  // Squared filtered signal, the value sent in the frame.
+  inline uint32_t envelope(uint16_t raw) {
+    float y = filter(raw);
     float e = y * y + 0.5f;
     return e >= 4294967295.0f ? 0xFFFFFFFFu : (uint32_t)e;
   }

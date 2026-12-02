@@ -35,12 +35,12 @@ A5 5A | version=1 | scans=10 | seq u32 | raw u16[10][6] | env u32[10][6] | CRC-1
 - Only channels 1 and 2 carry data. Slots 3 to 6 in `raw` and `env` are written as 0.
 - Use 921600 baud. Little-endian, as in the XIAO firmware.
 - `seq` counts samples since boot, as the XIAO firmware does.
-- The `env` value is the same filter chain as the XIAO: high-pass 20 Hz, notch 50 Hz, low-pass 150 Hz, squared. Port `emg_dsp.h` from `acquisition/emg_1khz/` unchanged; it is plain C++.
+- The `env` value is the same filter chain as the XIAO: high-pass 20 Hz, notch 50 Hz, low-pass 150 Hz, squared. Use `lib/emg_dsp/src/emg_dsp.h` unchanged; it is plain C++ and is the only copy.
 - Do not add any command input. The firmware is one-way, like the XIAO one.
 
 ## Where the code goes
 
-- Sketch folder: `semg-device/test-rigs/esp32_2ch/esp32_2ch.ino` (create it). Copy `emg_dsp.h` next to the .ino.
+- Sketch folder: `semg-device/test-rigs/esp32_2ch/esp32_2ch.ino` (create it). Include `<emg_dsp.h>` and build with `--library lib/emg_dsp` (see `docs/BUILD.md`). Do not copy the header.
 - Do not edit `acquisition/emg_1khz/` for this rig.
 
 ## Build and flash

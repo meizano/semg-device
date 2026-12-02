@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>semg-device</title>
+<meta name="description" content="Firmware for the sEMG gesture keyboard: XIAO nRF52840 Sense acquisition, shared C++ library and test rigs.">
+<style>
+:root { --fg:#1d232b; --muted:#5b6672; --bg:#ffffff; --accent:#1f6feb; --card:#f4f6f8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fg:#e6edf3; --muted:#9aa7b4; --bg:#0d1117; --accent:#58a6ff; --card:#161b22; } }
+:root[data-theme="dark"] { --fg:#e6edf3; --muted:#9aa7b4; --bg:#0d1117; --accent:#58a6ff; --card:#161b22; }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+h1 { margin:0 0 8px; font-size:1.8rem; }
+p.lead { color:var(--muted); margin:0 0 24px; }
+a { color:var(--accent); }
+.card { background:var(--card); border-radius:10px; padding:16px 18px; margin:12px 0; }
+code { font-size:.92em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>semg-device</h1>
+  <p class="lead">Firmware for the sEMG finger-palm gesture keyboard (thesis: TinyML sEMG gesture input for one-handed mixed reality). Part of the thesis repositories.</p>
+
+  <div class="card">
+    <strong>Acquisition</strong> (Phase 0)<br>
+    XIAO nRF52840 Sense streams six sEMG channels at 1 kHz over USB serial, binary frame v1, one-way.
+    Sketch: <code>acquisition/emg_1khz/emg_1khz.ino</code>.
+  </div>
+  <div class="card">
+    <strong>Shared library</strong> (Phase 2)<br>
+    <code>lib/emg_dsp</code>: causal filters, streaming features and frame packing in plain C++.
+    The same code is checked against the Python filter in semg-pp-ml.
+  </div>
+  <div class="card">
+    <strong>Inference and BLE HID</strong> (Phase 6, not yet)<br>
+    Runs the int8 model and sends key presses over Bluetooth LE.
+  </div>
+
+  <h2>Documentation</h2>
+  <ul>
+    <li><a href="BUILD.md">Build the firmware and the golden tests</a></li>
+    <li><a href="ESP32_TEST_RIG.md">ESP32 two-channel test rig</a></li>
+  </ul>
+  <p class="lead">Repository: <a href="https://github.com/meizano/semg-device">meizano/semg-device</a> (private)</p>
+</main>
+</body>
+</html>

@@ -38,7 +38,7 @@
 
 #include <Arduino.h>
 #include <nrf.h>
-#include "emg_dsp.h"
+#include <emg_dsp.h>   // lib/emg_dsp (Arduino library; see docs/BUILD.md)
 
 #if !defined(ARDUINO_ARCH_MBED)
 #include <Adafruit_TinyUSB.h>   // provides USB Serial on the non-mbed core
