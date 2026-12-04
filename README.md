@@ -16,4 +16,4 @@ arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840Sense --library lib/emg_d
 
 Status: the sketch compiles. The 1000 Hz timing check on hardware is not done yet.
 
-License: [to be decided].
+License: To be provided later.

@@ -12,8 +12,8 @@
 | Target hardware | Seeed XIAO nRF52840 / XIAO nRF52840 Sense; six analog EMG sensor modules powered from 3.3 V |
 | Repository | https://github.com/meizano/semg-device |
 | Version | Use the commit hash of the release being registered (`git rev-parse HEAD`) |
-| Copyright holder | [Name of copyright holder, to be filled in] |
-| License | [To be decided. No LICENSE file is in the repository yet.] |
+| Copyright holder | Meizano |
+| License | To be provided later. |
 
 ## 2. Functions
 
@@ -71,8 +71,8 @@ The firmware has not been verified on the physical board for timing. Do not trea
 ## 8. Authorship and development
 
 - Written by the project author and developed with AI assistance (Claude, by Anthropic). Code was reviewed and compiled by the author. The authoritative history is the git log.
-- Copyright holder: [Name, to be filled in].
-- Date of first release: [to be filled in].
+- Copyright holder: Meizano.
+- Date of first release: 2026.
 
 ## 9. Related software
 
