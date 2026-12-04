@@ -1,5 +1,7 @@
 # User manual: semg-device
 
+Bahasa Indonesia: [MANUAL_PENGGUNA.md](MANUAL_PENGGUNA.md)
+
 This manual is for building the firmware and flashing it onto the Seeed XIAO nRF52840 Sense, and for checking that the board samples correctly.
 
 ## 1. What you need
