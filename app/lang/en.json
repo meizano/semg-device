@@ -114,5 +114,7 @@
   "legend.raw": "Raw ADC counts: 0 to 4095 = 0 to 3.6 V. Rest sits near 2048 (mid-scale). Each lane has its own scale.",
   "field.participant": "Participant code",
   "field.sessionCode": "Session code",
-  "msg.needCodes": "Enter the participant code and the session code first (codes, not names)."
+  "msg.needCodes": "Enter the participant code and the session code first (codes, not names).",
+  "msg.noFolderApi": "Folder export needs Chrome or Edge.",
+  "msg.wfdbDone": "WFDB written: {n} trial(s), {s} skipped."
 }

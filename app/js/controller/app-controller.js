@@ -11,6 +11,7 @@ import { LiveSignal } from '../model/live-signal.js';
 import { Recorder } from '../model/recorder.js';
 import { SessionDb } from '../model/session-db.js';
 import { sessionToCsv } from '../export/csv.js';
+import { writeSession } from '../export/wfdb.js';
 import { BleDevice } from '../device/ble-device.js';
 import { UsbDevice } from '../device/usb-device.js';
 import { SimDevice } from '../device/sim-device.js';
@@ -349,6 +350,8 @@ export class AppController {
   async tableClick(e) {
     const c = e.target.closest('button[data-c]');
     const d = e.target.closest('button[data-d]');
+    const w = e.target.closest('button[data-w]');
+    if (w) { await this.exportWfdb(+w.dataset.w); return; }
     if (c) {
       const id = +c.dataset.c;
       const meta = (await this.db.listSessions()).find(s => s.id === id);
@@ -361,6 +364,25 @@ export class AppController {
       await this.db.deleteSession(id);
       await this.refreshSessions();
       this.toast(t('msg.deleted'));
+    }
+  }
+
+  // WFDB export of one session into a folder the user picks (Chrome or Edge)
+  async exportWfdb(id) {
+    if (!window.showDirectoryPicker) { this.toast(t('msg.noFolderApi')); return; }
+    const meta = (await this.db.listSessions()).find(s => s.id === id);
+    if (!meta) return;
+    let root;
+    try { root = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+    catch (e) { return; }                       // cancelled
+    try {
+      const chunks = await this.db.chunksOf(id);
+      const res = await writeSession(root, meta, chunks, this.state.gestures, msg => log.warn('wfdb', msg));
+      this.toast(t('msg.wfdbDone', { n: res.written, s: res.skipped }), 6000);
+      log.info('wfdb', 'session exported', { id, trials: res.written, skipped: res.skipped });
+    } catch (e) {
+      log.error('wfdb', 'export failed', { message: e.message });
+      this.toast(t('msg.err', { m: e.message }), 6000);
     }
   }
 

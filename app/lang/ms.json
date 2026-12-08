@@ -114,5 +114,7 @@
   "legend.raw": "Kiraan ADC mentah: 0 hingga 4095 = 0 hingga 3.6 V. Rehat berada sekitar 2048 (tengah skala). Setiap lorong mempunyai skalanya sendiri.",
   "field.participant": "Kod peserta",
   "field.sessionCode": "Kod sesi",
-  "msg.needCodes": "Isi dahulu kod peserta dan kod sesi (kod, bukan nama)."
+  "msg.needCodes": "Isi dahulu kod peserta dan kod sesi (kod, bukan nama).",
+  "msg.noFolderApi": "Eksport folder memerlukan Chrome atau Edge.",
+  "msg.wfdbDone": "WFDB ditulis: {n} percubaan, {s} dilangkau."
 }

@@ -46,6 +46,6 @@ Changes made on the page are written to `settings.json` after a short delay.
 - Channel selection only chooses what the page shows and saves. The firmware always samples all six.
 - Bluetooth shows and records RMS (100 windows per second). USB shows and records raw and
   envelope samples (1000 per second).
-- Sessions are kept in the browser (IndexedDB) and can be downloaded as CSV.
+- Sessions are kept in the browser (IndexedDB). Each saved session can be downloaded as CSV, or written as WFDB into a folder you choose (WFDB button, Chrome or Edge). The WFDB layout follows GrabMyo: `Session<S>/session<S>_participant<P>/...hea/.dat`, with RECORDS, subject-info.csv, MotionSequence.txt and SHA256SUMS.txt. Bluetooth sessions have no raw samples and are not exported as WFDB. Session and participant codes must contain digits (S1, P02).
 - The Excel export of the earlier project is not included.
 - Simulator: makes fake data for testing the page without a board.

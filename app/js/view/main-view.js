@@ -146,7 +146,7 @@ export class MainView {
           <td class="num">${fmtDur(dur)}</td>
           <td class="num">${fmtInt(m.nSamples)}</td>
           <td class="num">${fmtInt(m.dropped)}</td>
-          <td class="actions"><button class="small" data-c="${m.id}" ${dis}>CSV</button></td>
+          <td class="actions"><button class="small" data-c="${m.id}" ${dis}>CSV</button> ${m.mode === 'ble' ? '' : `<button class="small" data-w="${m.id}" ${dis}>WFDB</button>`}</td>
           <td><button class="small" data-d="${m.id}" ${dis}>${t('btn.delete')}</button></td>
         </tr>`;
       }).join('');

@@ -114,5 +114,7 @@
   "legend.raw": "Hitungan ADC mentah: 0 sampai 4095 = 0 sampai 3,6 V. Saat istirahat sekitar 2048 (tengah skala). Setiap lajur punya skala sendiri.",
   "field.participant": "Kode partisipan",
   "field.sessionCode": "Kode sesi",
-  "msg.needCodes": "Isi dulu kode partisipan dan kode sesi (kode, bukan nama)."
+  "msg.needCodes": "Isi dulu kode partisipan dan kode sesi (kode, bukan nama).",
+  "msg.noFolderApi": "Ekspor folder memerlukan Chrome atau Edge.",
+  "msg.wfdbDone": "WFDB ditulis: {n} percobaan, {s} dilewati."
 }
