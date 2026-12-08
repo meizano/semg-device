@@ -293,6 +293,7 @@ BLECharacteristic ctlChr(UUID_CTL_CHR);
 BLEDis            bleDis;
 BLEHidAdafruit    blehid;
 volatile uint16_t bleConn = BLE_CONN_HANDLE_INVALID;
+static bool g_advOk = false, g_addOk = false;   // reported by STAT
 
 // Gesture number 1..12 -> USB HID usage code. P1..P9 -> 1..9, P10 -> q, P11 -> 0, P12 -> w.
 static uint8_t usageForGesture(uint8_t g) {
@@ -349,13 +350,13 @@ static void bleSetup(void) {
   Bluefruit.Advertising.addFlags(BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE);
   Bluefruit.Advertising.addTxPower();
   Bluefruit.Advertising.addAppearance(BLE_APPEARANCE_HID_KEYBOARD);
-  Bluefruit.Advertising.addService(blehid);  // HID keyboard: pairs with the PC
+  g_addOk  = Bluefruit.Advertising.addService(blehid);  // HID keyboard: pairs with the PC
   Bluefruit.ScanResponse.addName();
-  Bluefruit.ScanResponse.addService(liveSvc);
+  g_addOk  = g_addOk && Bluefruit.ScanResponse.addService(liveSvc);
   Bluefruit.Advertising.restartOnDisconnect(true);
   Bluefruit.Advertising.setInterval(32, 244);
   Bluefruit.Advertising.setFastTimeout(30);
-  Bluefruit.Advertising.start(0);
+  g_advOk = Bluefruit.Advertising.start(0);
 }
 
 // Live RMS per 10 ms window (100 Hz) for the browser test tool. Not stored.
@@ -407,7 +408,9 @@ static void handleLine(const char* line) {
     Serial.print(" waiting "); Serial.print(g_scanHead - g_scanTail);
     Serial.print(" dropped_buffer "); Serial.print(g_bufDropped);
     Serial.print(" dropped_adc "); Serial.print(g_adcDropped);
-    Serial.print(" host "); Serial.println(Serial ? 1 : 0);
+    Serial.print(" host "); Serial.print(Serial ? 1 : 0);
+    Serial.print(" adv_data "); Serial.print(g_addOk ? 1 : 0);
+    Serial.print(" adv_start "); Serial.println(g_advOk ? 1 : 0);
   }
 }
 
