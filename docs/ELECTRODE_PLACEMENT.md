@@ -51,24 +51,26 @@ Looking at the underside of the right forearm, the hand is at the top of the pic
 - The centre-to-centre distance between A1 and A4 is 3.4 cm plus the row gap [confirm].
 - The other grid positions (A0, A2, A3, A5) stay empty. Their channels float and show noise. Do not treat their readings as data.
 
-## 6. Skin preparation **[confirm]**
+## 6. Skin preparation **[to be decided in the experiment]**
 
-Proposed default, to be checked in the pilot:
+Not fixed yet. Decide the method during the pilot and record the final steps here.
+
+Proposed starting point (not confirmed):
 
 1. Shave the hair where the sensors will sit.
 2. Clean with alcohol and let it dry fully.
 3. Do not apply lotion on the day of the session.
 
-## 7. Strap tension **[confirm]**
+## 7. Strap tension **[confirmed: good]**
 
-Proposed default: snug. The sensors must not slide when the hand moves. A finger should only just fit under the strap. Record the tension used in the session log.
+Snug. The sensors must not slide when the hand moves. A finger should only just fit under the strap. Record the tension used in the session log.
 
 ## 8. Power and mains interference
 
 - The recording laptop should run on battery when possible. The first noise check will be on battery and on mains, to see whether the 50 Hz interference from the first test goes away.
 - Keep the sensor leads away from mains cables and power strips.
 
-## 9. Session log (every session)
+## 9. Session log (every session) **[confirmed]**
 
 Record the following for each session:
 
@@ -83,5 +85,5 @@ Record the following for each session:
 
 1. The gap between sensors, across the arm and along the arm.
 2. Confirm that row 1 is nearer the wrist.
-3. The skin preparation and strap rules in sections 6 and 7.
+3. The skin preparation steps (section 6), to be decided in the experiment.
 4. Electrode spacing inside the module (from the datasheet).
