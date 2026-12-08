@@ -1,1 +1,1 @@
-python -m http.server 8765
+python server.py

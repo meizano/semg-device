@@ -106,5 +106,10 @@
   "msg.keyNoConn": "Sambung papan dahulu untuk menghantar kekunci.",
   "msg.nameDup": "Nama itu sudah digunakan atau kosong.",
   "msg.noChannel": "Pilih sekurang-kurangnya satu saluran.",
-  "msg.notSaved": "Tidak disimpan: buka halaman melalui server.py."
+  "msg.notSaved": "Tidak disimpan: buka halaman melalui server.py.",
+  "axis.time": "Masa (s), {s} saat terakhir",
+  "axis.now": "sekarang",
+  "legend.amp": "Amplitud = |isyarat tapisan| dalam kiraan ADC (USB) atau RMS (Bluetooth). 0 kiraan bermakna tiada isyarat; 4095 ialah skala penuh (3.6 V).",
+  "legend.ble": "RMS setiap tetingkap 10 ms, dalam kiraan ADC (100 tetingkap sesaat melalui Bluetooth).",
+  "legend.raw": "Kiraan ADC mentah: 0 hingga 4095 = 0 hingga 3.6 V. Rehat berada sekitar 2048 (tengah skala). Setiap lorong mempunyai skalanya sendiri."
 }

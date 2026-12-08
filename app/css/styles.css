@@ -162,6 +162,7 @@ canvas#plot {
   border-radius: 6px;
 }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend-info { margin-top: 4px; }
 .legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
 
 /* ---------- Table ---------- */

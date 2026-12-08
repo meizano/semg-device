@@ -1,7 +1,7 @@
 {
   "language": "en",
-  "defaultChannels": "auto",
-  "defaultView": "amp",
+  "defaultChannels": "2,5",
+  "defaultView": "raw",
   "defaultLabel": "rest",
   "gestures": [
     {

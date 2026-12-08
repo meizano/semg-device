@@ -106,5 +106,10 @@
   "msg.keyNoConn": "Connect the board first to send the key.",
   "msg.nameDup": "That name is already used or empty.",
   "msg.noChannel": "Select at least one channel.",
-  "msg.notSaved": "Not saved: open the page through server.py."
+  "msg.notSaved": "Not saved: open the page through server.py.",
+  "axis.time": "Time (s), last {s} s",
+  "axis.now": "now",
+  "legend.amp": "Amplitude = |filtered signal| in ADC counts (USB) or RMS counts (Bluetooth). 0 counts is no signal; 4095 is full scale (3.6 V).",
+  "legend.ble": "RMS per 10 ms window, in ADC counts (100 windows per second over Bluetooth).",
+  "legend.raw": "Raw ADC counts: 0 to 4095 = 0 to 3.6 V. Rest sits near 2048 (mid-scale). Each lane has its own scale."
 }
