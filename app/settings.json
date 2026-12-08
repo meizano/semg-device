@@ -1,6 +1,6 @@
 {
   "language": "en",
-  "defaultChannels": "2,5",
+  "defaultChannels": "1,2,3,4,5,6",
   "defaultView": "raw",
   "defaultLabel": "rest",
   "gestures": [

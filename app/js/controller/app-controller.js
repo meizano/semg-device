@@ -174,6 +174,7 @@ export class AppController {
   }
 
   onWindow(win, rms) {
+    if (this.state.mode !== 'ble') return;     // the simulator also sends windows: use its scans only
     this.signal.ingest(win, null, rms, BLE_RATE);
     if (this.state.rec) this.recorder.push(win, null, null, rms);
   }
@@ -196,10 +197,13 @@ export class AppController {
   // ---------- recording ----------
   async startRecording() {
     const name = $('sesName').value.trim() || `${t('rec.defaultName')} ${new Date().toLocaleTimeString()}`;
+    const participantId = $('partId').value.trim();
+    const sessionCode = $('sessId').value.trim();
+    if (!participantId || !sessionCode) { this.toast(t('msg.needCodes')); return; }
     const mode = this.state.mode;
     const channels = recordedNumbers(this.state.channelSel, this.state.activeCh);
     if (channels.length === 0) { this.toast(t('msg.noChannel')); return; }
-    const id = await this.recorder.start({ name, mode, channels, label: this.state.label });
+    const id = await this.recorder.start({ name, mode, channels, label: this.state.label, participantId, sessionCode });
     this.state.rec = { id, name };
     this.state.recSec = 0;
     this.toast(t('msg.recStarted'));

@@ -111,5 +111,8 @@
   "axis.now": "sekarang",
   "legend.amp": "Amplitudo = |sinyal terfilter| dalam hitungan ADC (USB) atau RMS (Bluetooth). 0 hitungan berarti tidak ada sinyal; 4095 adalah skala penuh (3,6 V).",
   "legend.ble": "RMS per jendela 10 ms, dalam hitungan ADC (100 jendela per detik lewat Bluetooth).",
-  "legend.raw": "Hitungan ADC mentah: 0 sampai 4095 = 0 sampai 3,6 V. Saat istirahat sekitar 2048 (tengah skala). Setiap lajur punya skala sendiri."
+  "legend.raw": "Hitungan ADC mentah: 0 sampai 4095 = 0 sampai 3,6 V. Saat istirahat sekitar 2048 (tengah skala). Setiap lajur punya skala sendiri.",
+  "field.participant": "Kode partisipan",
+  "field.sessionCode": "Kode sesi",
+  "msg.needCodes": "Isi dulu kode partisipan dan kode sesi (kode, bukan nama)."
 }

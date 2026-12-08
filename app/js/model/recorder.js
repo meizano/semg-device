@@ -19,9 +19,9 @@ export class Recorder {
   get id() { return this.cur ? this.cur.meta.id : null; }
   elapsedMs() { return this.cur ? performance.now() - this.cur.t0 : 0; }
 
-  async start({ name, mode, channels, label }) {
+  async start({ name, mode, channels, label, participantId, sessionCode }) {
     const meta = {
-      name, mode, channels,                       // channels: 1-based numbers saved
+      name, mode, channels, participantId, sessionCode,                       // channels: 1-based numbers saved
       rateHz: mode === 'ble' ? BLE_RATE : USB_RATE,
       startedAt: new Date().toISOString(), endedAt: null,
       nSamples: 0, nChunks: 0, firstIdx: null, lastIdx: null, dropped: 0,

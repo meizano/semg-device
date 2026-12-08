@@ -97,6 +97,7 @@ input[type=text], select {
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .grow { flex: 1 1 160px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rec-row { justify-content: space-between; margin-top: 12px; }
 .mt-6 { margin-top: 6px; }
 .mt-8 { margin-top: 8px; }
