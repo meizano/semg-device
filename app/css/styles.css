@@ -199,15 +199,41 @@ td.actions { white-space: nowrap; }
 }
 #toast.show { opacity: 1; }
 
-/* ---------- Log ---------- */
-.log-card summary {
+/* ---------- Collapsible panels ---------- */
+.panel > summary {
+  list-style: none;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.panel > summary::-webkit-details-marker { display: none; }
+.panel > summary::after {
+  content: "";
+  width: 8px; height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 4px 4px 0;
+  flex: none;
+  transition: transform .15s;
+}
+.panel:not([open]) > summary::after { transform: rotate(-45deg); margin: 4px 4px 0 0; }
+.panel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.panel-title {
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: .04em;
   color: var(--muted);
   font-weight: 600;
 }
+.panel[open] > summary { margin-bottom: 10px; }
+.panel:not([open]) { padding-bottom: 10px; }
+.panel-body > :first-child { margin-top: 0; }
 .log-box {
   margin: 10px 0 0;
   padding: 10px;

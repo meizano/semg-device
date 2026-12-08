@@ -13,10 +13,11 @@ function labelAt(labels, i) {
   return cur;
 }
 
-export function digitsOf(code, what) {
-  const m = /(\d+)/.exec(code || '');
-  if (!m) throw new Error(`${what} "${code || ''}": use a code with digits (P02, S1), not a name`);
-  return parseInt(m[1], 10);
+// Codes are used in file names exactly as typed (P01, S1), so only letters and digits are allowed.
+export function codeOf(code, what) {
+  const c = (code || '').trim();
+  if (!/^[A-Za-z0-9]{1,20}$/.test(c)) throw new Error(`${what} "${code || ''}": use letters and digits only (P01, S1), not a name`);
+  return c;
 }
 
 // Gesture number used in file names: the key number (1..12) of the gesture, rest = 13
@@ -153,8 +154,8 @@ async function handleAt(root, relPath) {
 // Then rebuild RECORDS and SHA256SUMS for the whole folder.
 export async function writeSession(root, meta, chunks, gestures, onLog = () => {}) {
   if (meta.mode === 'ble') throw new Error('Bluetooth sessions have no raw samples and cannot be published');
-  const s = digitsOf(meta.sessionCode, 'session code');
-  const p = digitsOf(meta.participantId, 'participant code');
+  const s = codeOf(meta.sessionCode, 'session code');
+  const p = codeOf(meta.participantId, 'participant code');
   const { trials, skipped } = buildTrials(meta, chunks, gestures);
   if (skipped) onLog(`${skipped} trial(s) skipped: gesture has no key number (1..12) in settings`);
 
@@ -173,7 +174,7 @@ export async function writeSession(root, meta, chunks, gestures, onLog = () => {
   }
 
   // Participant row in subject-info.csv (values are filled in later, after consent)
-  const pid = `participant${p}`;
+  const pid = p;
   const old = await readText(root, 'subject-info.csv');
   const header = 'Sl,ID,Age,Sex,Forearm Length,Upper ring circumference,Wrist circumference';
   let rows = old ? old.trim().split('\n').slice(1) : [];

@@ -26,89 +26,97 @@
 <main class="layout">
   <div class="col">
 
-    <section class="card">
-      <h2 data-i18n="sec.connection">Connection</h2>
-      <div id="apiWarn" class="warn" hidden></div>
-      <div class="row">
-        <button class="primary" id="btnUsb" data-i18n="btn.usb">Connect USB</button>
-        <button class="primary" id="btnBle" data-i18n="btn.ble">Connect Bluetooth</button>
-        <button id="btnOff" data-i18n="btn.off" disabled>Disconnect</button>
-      </div>
-      <div class="row mt-8">
-        <button class="small" id="btnSim" data-i18n="btn.sim">Simulator</button>
-        <button class="small" id="btnStat" data-i18n="btnStatus" disabled>Status (USB)</button>
-      </div>
-      <div class="stats">
-        <div><span data-i18n="stat.mode">Mode</span><b id="stMode">-</b></div>
-        <div><span data-i18n="stat.rate">Rate</span><b id="stRate">-</b></div>
-        <div><span data-i18n="stat.drop">Dropped</span><b id="stDrop">0</b></div>
-        <div><span data-i18n="stat.crc">CRC errors</span><b id="stCrc">0</b></div>
-        <div><span data-i18n="stat.ch">Active channels</span><b id="stCh">-</b></div>
-        <div><span data-i18n="stat.lead">Status</span><b id="stLead">-</b></div>
-      </div>
-      <p class="note" data-i18n="hintConnect">Bluetooth needs the board to advertise. USB needs the cable.</p>
-    </section>
-
-    <section class="card">
-      <h2 data-i18n="channelsTitle">Channels</h2>
-      <p class="note" data-i18n="channelsHint">Choose the channels to show and record.</p>
-      <label class="f">
-        <span data-i18n="field.channels">Channels</span>
-        <select id="chSel"></select>
-      </label>
-      <div class="chk-row" id="chBoxes" hidden></div>
-      <div class="row">
-        <button class="small" id="btnAll" data-i18n="btnAll">All</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 data-i18n="gestureTitle">Gestures</h2>
-      <p class="note" data-i18n="gestureHint">Add, rename or remove gestures. A key number is sent to the PC when the gesture is pressed.</p>
-      <div class="gest-head"><span data-i18n="gesture.name">Name</span><span data-i18n="gesture.key">Key</span><span></span></div>
-      <div id="gestRows"></div>
-      <div class="row mt-8">
-        <button class="small" id="btnAddGest" data-i18n="btn.add">Add gesture</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 data-i18n="recTitle">Recording</h2>
-      <div class="grid2">
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="recTitle">Recording</span></summary>
+      <div class="panel-body">
+        <div class="grid2">
+          <label class="f">
+            <span data-i18n="field.participant">Participant code</span>
+            <input type="text" id="partId" maxlength="20" placeholder="P01">
+          </label>
+          <label class="f">
+            <span data-i18n="field.sessionCode">Session code</span>
+            <input type="text" id="sessId" maxlength="20" placeholder="S1">
+          </label>
+        </div>
         <label class="f">
-          <span data-i18n="field.participant">Participant code</span>
-          <input type="text" id="partId" maxlength="20" placeholder="P01">
+          <span data-i18n="field.session">Session name</span>
+          <input type="text" id="sesName" data-i18n-placeholder="field.session.ph" placeholder="optional">
         </label>
+        <div class="f-title" data-i18n="field.label">Label</div>
+        <div class="row" id="lblRow"></div>
+        <div class="row mt-6">
+          <input type="text" id="lblCustom" class="grow" data-i18n-placeholder="label.custom.ph" placeholder="new gesture name">
+          <button class="small" id="btnLblCustom" data-i18n="btn.use">Use</button>
+        </div>
+        <p class="note"><span data-i18n="selected">Selected</span>: <b id="selLabel">-</b></p>
+        <div class="row rec-row">
+          <button class="rec" id="btnRec" disabled data-i18n="btn.rec">Record</button>
+          <span id="recTime">00:00.0</span>
+        </div>
+        <p class="note" id="recInfo"></p>
+      </div>
+    </details>
+
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="sec.connection">Connection</span></summary>
+      <div class="panel-body">
+        <div id="apiWarn" class="warn" hidden></div>
+        <div class="row">
+          <button class="primary" id="btnUsb" data-i18n="btn.usb">Connect USB</button>
+          <button class="primary" id="btnBle" data-i18n="btn.ble">Connect Bluetooth</button>
+          <button id="btnOff" data-i18n="btn.off" disabled>Disconnect</button>
+        </div>
+        <div class="row mt-8">
+          <button class="small" id="btnSim" data-i18n="btn.sim">Simulator</button>
+          <button class="small" id="btnStat" data-i18n="btnStatus" disabled>Status (USB)</button>
+        </div>
+        <div class="stats">
+          <div><span data-i18n="stat.mode">Mode</span><b id="stMode">-</b></div>
+          <div><span data-i18n="stat.rate">Rate</span><b id="stRate">-</b></div>
+          <div><span data-i18n="stat.drop">Dropped</span><b id="stDrop">0</b></div>
+          <div><span data-i18n="stat.crc">CRC errors</span><b id="stCrc">0</b></div>
+          <div><span data-i18n="stat.ch">Active channels</span><b id="stCh">-</b></div>
+          <div><span data-i18n="stat.lead">Status</span><b id="stLead">-</b></div>
+        </div>
+        <p class="note" data-i18n="hintConnect">Bluetooth needs the board to advertise. USB needs the cable.</p>
+      </div>
+    </details>
+
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="channelsTitle">Channels</span></summary>
+      <div class="panel-body">
+        <p class="note" data-i18n="channelsHint">Choose the channels to show and record.</p>
         <label class="f">
-          <span data-i18n="field.sessionCode">Session code</span>
-          <input type="text" id="sessId" maxlength="20" placeholder="S1">
+          <span data-i18n="field.channels">Channels</span>
+          <select id="chSel"></select>
         </label>
+        <div class="chk-row" id="chBoxes" hidden></div>
+        <div class="row">
+          <button class="small" id="btnAll" data-i18n="btnAll">All</button>
+        </div>
       </div>
-      <label class="f">
-        <span data-i18n="field.session">Session name</span>
-        <input type="text" id="sesName" data-i18n-placeholder="field.session.ph" placeholder="optional">
-      </label>
-      <div class="f-title" data-i18n="field.label">Label</div>
-      <div class="row" id="lblRow"></div>
-      <div class="row mt-6">
-        <input type="text" id="lblCustom" class="grow" data-i18n-placeholder="label.custom.ph" placeholder="new gesture name">
-        <button class="small" id="btnLblCustom" data-i18n="btn.use">Use</button>
+    </details>
+
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="gestureTitle">Gestures</span></summary>
+      <div class="panel-body">
+        <p class="note" data-i18n="gestureHint">Add, rename or remove gestures. A key number is sent to the PC when the gesture is pressed.</p>
+        <div class="gest-head"><span data-i18n="gesture.name">Name</span><span data-i18n="gesture.key">Key</span><span></span></div>
+        <div id="gestRows"></div>
+        <div class="row mt-8">
+          <button class="small" id="btnAddGest" data-i18n="btn.add">Add gesture</button>
+        </div>
       </div>
-      <p class="note"><span data-i18n="selected">Selected</span>: <b id="selLabel">-</b></p>
-      <div class="row rec-row">
-        <button class="rec" id="btnRec" disabled data-i18n="btn.rec">Record</button>
-        <span id="recTime">00:00.0</span>
-      </div>
-      <p class="note" id="recInfo"></p>
-    </section>
+    </details>
 
   </div>
 
   <div class="col">
 
-    <section class="card">
-      <div class="card-head">
-        <h2 class="inline" data-i18n="liveTitle">Live signal</h2>
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="liveTitle">Live signal</span></summary>
+      <div class="panel-body">
         <label class="f view-field">
           <span data-i18n="field.view">View</span>
           <select id="viewSel">
@@ -116,47 +124,49 @@
             <option value="raw" data-i18n="view.raw">Raw</option>
           </select>
         </label>
+        <p class="note" data-i18n="liveHint">Bluetooth: RMS per window. USB: raw counts.</p>
+        <div id="plotWrap"><canvas id="plot"></canvas></div>
+        <div class="legend" id="legend"></div>
+        <p class="note legend-info" id="legendInfo"></p>
       </div>
-      <p class="note" data-i18n="liveHint">Bluetooth: RMS per window. USB: raw counts.</p>
-      <div id="plotWrap"><canvas id="plot"></canvas></div>
-      <div class="legend" id="legend"></div>
-      <p class="note legend-info" id="legendInfo"></p>
-    </section>
+    </details>
 
-    <section class="card">
-      <div class="card-head">
-        <h2 class="inline" data-i18n="sec.saved">Saved sessions</h2>
-        <span class="note" id="storeInfo" style="margin:0"></span>
+    <details class="card panel" open>
+      <summary><span class="panel-title" data-i18n="sec.saved">Saved sessions</span></summary>
+      <div class="panel-body">
+        <p class="note" id="storeInfo" style="margin:0"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="table.name">Name</th>
+                <th data-i18n="table.started">Started</th>
+                <th data-i18n="table.mode">Mode</th>
+                <th data-i18n="table.ch">Channels</th>
+                <th data-i18n="table.duration">Duration</th>
+                <th data-i18n="table.samples">Samples</th>
+                <th data-i18n="table.lost">Dropped</th>
+                <th data-i18n="table.download">Download</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="sesBody"></tbody>
+          </table>
+        </div>
+        <p class="note" data-i18n="storage.note">Sessions are kept in this browser.</p>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="table.name">Name</th>
-              <th data-i18n="table.started">Started</th>
-              <th data-i18n="table.mode">Mode</th>
-              <th data-i18n="table.ch">Channels</th>
-              <th data-i18n="table.duration">Duration</th>
-              <th data-i18n="table.samples">Samples</th>
-              <th data-i18n="table.lost">Dropped</th>
-              <th data-i18n="table.download">Download</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="sesBody"></tbody>
-        </table>
-      </div>
-      <p class="note" data-i18n="storage.note">Sessions are kept in this browser.</p>
-    </section>
+    </details>
 
-    <details class="card log-card" id="logDetails">
-      <summary data-i18n="logTitle">Log</summary>
-      <div class="row mt-8">
-        <button class="small" id="btnLogCopy" data-i18n="log.copy">Copy</button>
-        <button class="small" id="btnLogDownload" data-i18n="log.download">Download</button>
-        <button class="small" id="btnLogClear" data-i18n="log.clear">Clear</button>
+    <details class="card panel log-card" id="logDetails">
+      <summary><span class="panel-title" data-i18n="logTitle">Log</span></summary>
+      <div class="panel-body">
+        <div class="row mt-8">
+          <button class="small" id="btnLogCopy" data-i18n="log.copy">Copy</button>
+          <button class="small" id="btnLogDownload" data-i18n="log.download">Download</button>
+          <button class="small" id="btnLogClear" data-i18n="log.clear">Clear</button>
+        </div>
+        <pre class="log-box" id="logBox"></pre>
       </div>
-      <pre class="log-box" id="logBox"></pre>
     </details>
 
   </div>
