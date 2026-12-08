@@ -1,26 +1,51 @@
 # XIAO sEMG test app
 
-Single-page test tool for the firmware in `../acquisition/emg_1khz`. No install, no build.
+Browser test tool for the firmware in `../acquisition/emg_1khz`. No install, no build step.
 
 ## Run
 
 ```bash
 cd semg-device/app
-python -m http.server 8765
+python server.py          # http://localhost:8765/  (port optional: python server.py 8800)
 ```
 
-Open `http://localhost:8765/` in Chrome or Edge (Web Bluetooth and Web Serial need Chrome or Edge, and localhost or HTTPS).
+Use Chrome or Edge. Web Bluetooth and Web Serial work only on `localhost` or HTTPS. Without
+`server.py` the page still works, but settings cannot be saved (a warning is shown).
 
-## What it does
+## Files
 
-- **Connect Bluetooth:** finds `XIAO-sEMG`, shows the live RMS of the six channels (100 windows per second), and counts packets.
-- **Connect USB:** reads the binary frames (format v1, CRC checked) and counts frames, bad frames and sequence gaps. Status (buffer) with the `Status (USB)` button.
-- **Gesture buttons:** P1 to P12 (names from `data/gestures.csv` in semg-dataset). Each button sets the recording label and sends its key to the PC (over Bluetooth if connected, else USB).
-- **Recording:** start and stop. Bluetooth records the live RMS, USB records every raw and envelope sample. Save CSV. Each row carries the label.
+| Path | Purpose |
+| --- | --- |
+| `index.html` | Layout (mobile first; two columns from 900 px) |
+| `css/styles.css` | All styles |
+| `settings.json` | Language, default channels, default view, default label, gesture list |
+| `server.py` | Serves the files and saves `settings.json` (standard library only) |
+| `lang/en.json`, `lang/id.json`, `lang/ms.json` | Translations (`ms` = Bahasa Melayu) |
+| `js/main.js` | Entry point |
+| `js/config.js` | Constants (must match the firmware) |
+| `js/controller/app-controller.js` | Page logic: connections, recording, gestures, settings |
+| `js/view/*.js` | Drawing only: plot, controls, sessions table |
+| `js/device/*.js` | Device logic: Bluetooth, USB, simulator, frame and packet parsing |
+| `js/model/*.js` | Settings, channels, gestures, live signal, session store, recorder |
+| `js/export/csv.js` | CSV export of a saved session |
+| `js/services/*.js` | Translations and diagnostic log |
 
-## Limits
+## Settings (`settings.json`)
 
-- Bluetooth shows and records RMS only; the raw samples come over USB.
-- The board sends the gesture key only if the PC has paired it as a keyboard.
-- The Status button (USB) writes the board status line to the log.
-- English only. No channel selection, no Excel export yet.
+- `language`: `en`, `id` or `ms`.
+- `defaultChannels`: `auto` (channels with signal), `none`, `all`, or a list such as `1,3,5`.
+- `defaultView`: `amp` or `raw`.
+- `defaultLabel`: `rest` or a gesture name.
+- `gestures`: list of `{ "name": ..., "hid": 1..12 or null }`. `hid` is the key number the
+  firmware types on the PC (1-9, 10 = q, 11 = 0, 12 = w). Gestures without a key are recorded only.
+
+Changes made on the page are written to `settings.json` after a short delay.
+
+## Notes
+
+- Channel selection only chooses what the page shows and saves. The firmware always samples all six.
+- Bluetooth shows and records RMS (100 windows per second). USB shows and records raw and
+  envelope samples (1000 per second).
+- Sessions are kept in the browser (IndexedDB) and can be downloaded as CSV.
+- The Excel export of the earlier project is not included.
+- Simulator: makes fake data for testing the page without a board.

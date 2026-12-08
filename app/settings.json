@@ -1,0 +1,56 @@
+{
+  "language": "en",
+  "defaultChannels": "auto",
+  "defaultView": "amp",
+  "defaultLabel": "rest",
+  "gestures": [
+    {
+      "name": "Telunjuk Atas",
+      "hid": 1
+    },
+    {
+      "name": "Telunjuk Tengah",
+      "hid": 2
+    },
+    {
+      "name": "Telunjuk Bawah",
+      "hid": 3
+    },
+    {
+      "name": "Middle Atas",
+      "hid": 4
+    },
+    {
+      "name": "Middle Tengah",
+      "hid": 5
+    },
+    {
+      "name": "Middle Bawah",
+      "hid": 6
+    },
+    {
+      "name": "Manis Atas",
+      "hid": 7
+    },
+    {
+      "name": "Manis Tengah",
+      "hid": 8
+    },
+    {
+      "name": "Manis Bawah",
+      "hid": 9
+    },
+    {
+      "name": "Kelingking Atas",
+      "hid": 10
+    },
+    {
+      "name": "Kelingking Tengah",
+      "hid": 11
+    },
+    {
+      "name": "Kelingking Bawah",
+      "hid": 12
+    }
+  ]
+}
