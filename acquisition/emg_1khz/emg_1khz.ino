@@ -18,7 +18,7 @@
      sends the stored backlog first, then live frames.
   4. USB output: binary frames, format v1 (emg_dsp.h), 10 scans per frame, 100 frames/s.
      Text output (OUTPUT_BINARY 0) is for the Serial Monitor only.
-  5. BLE (advertised as XIAO-sEMG):
+  5. BLE (advertised as XIAO-sEMG). Live packet: [E1][count][win u16][count x 6 x RMS u8], RMS = counts/16:
        - HID keyboard service: the board types a key when a gesture key is sent
          (P1..P12 -> 1..9, q, 0, w). Pair it to the PC like any keyboard.
        - Live service a5e10001-...: RMS over each 10 ms window (100 Hz) for the
@@ -47,7 +47,7 @@
 #ifndef OUTPUT_BINARY
 #define OUTPUT_BINARY 1     // 1 = binary frames (emg_bridge.py). 0 = text lines for the Serial Monitor
 #endif
-#define LIVE_MAX_BATCH 5   // windows per BLE live packet (needs MTU >= 67)
+#define LIVE_MAX_BATCH 2   // windows per BLE live packet: 2 x 6 bytes + 4 header = 16 bytes (fits MTU 23)
 #ifndef BLE_ENABLE
 #define BLE_ENABLE 1        // 0 = USB only (smaller firmware, for timing tests)
 #endif
@@ -266,8 +266,7 @@ static void pumpUsb(void) {
     for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
       const uint32_t pos = (g_scanTail + s) % STORE_SCANS;
       len += snprintf((char*)g_pend + len, sizeof(g_pend) - len,
-                      "%lu,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d
-",
+                      "%lu,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d\n",
                       (unsigned long)(g_scanTail + s),
                       s_raw[pos][0], s_raw[pos][1], s_raw[pos][2], s_raw[pos][3], s_raw[pos][4], s_raw[pos][5],
                       s_flt[pos][0], s_flt[pos][1], s_flt[pos][2], s_flt[pos][3], s_flt[pos][4], s_flt[pos][5]);
@@ -343,7 +342,7 @@ static void bleSetup(void) {
   liveSvc.begin();
   liveChr.setProperties(CHR_PROPS_NOTIFY);
   liveChr.setPermission(SECMODE_OPEN, SECMODE_NO_ACCESS);
-  liveChr.setMaxLen(2 + 2 + LIVE_MAX_BATCH * emg::NUM_CH * 2);
+  liveChr.setMaxLen(4 + LIVE_MAX_BATCH * emg::NUM_CH);
   liveChr.begin();
 
   ctlChr.setProperties(CHR_PROPS_WRITE_WO_RESP);
@@ -368,7 +367,7 @@ static void bleSetup(void) {
 // Windows are batched: one notification carries up to 5 windows (50 ms), which fits
 // a 247-byte MTU. The MTU is requested about 2 s after connecting, so the Windows
 // service discovery is not disturbed.
-static uint16_t g_liveBuf[LIVE_MAX_BATCH][emg::NUM_CH];
+static uint8_t  g_liveBuf[LIVE_MAX_BATCH][emg::NUM_CH];   // RMS in counts / 16 (8 bits)
 static uint8_t  g_liveN = 0;
 static uint16_t g_liveFirstWin = 0;
 
@@ -377,13 +376,7 @@ static void pumpBleLive(void) {
     g_mtuAsked = true;
     Bluefruit.Connection(bleConn)->requestMtuExchange(247);
   }
-  int perPkt = 1;
-  if (bleConn != BLE_CONN_HANDLE_INVALID) {
-    int mtu = Bluefruit.Connection(bleConn)->getMtu();
-    perPkt = (mtu - 3 - 4) / (emg::NUM_CH * 2);       // ATT payload minus our header
-    if (perPkt > LIVE_MAX_BATCH) perPkt = LIVE_MAX_BATCH;
-    if (perPkt < 1) perPkt = 1;
-  }
+  const int perPkt = LIVE_MAX_BATCH;   // fixed: the link may stay at MTU 23 (20-byte payload)
   while (g_scanHead - g_liveNext >= emg::SCANS_PER_FRAME) {
     if (bleConn == BLE_CONN_HANDLE_INVALID) {        // not connected: nothing to keep
       g_liveNext += emg::SCANS_PER_FRAME;
@@ -400,22 +393,22 @@ static void pumpBleLive(void) {
         sum += y * y;
       }
       double rms = sqrt(sum / emg::SCANS_PER_FRAME);
-      g_liveBuf[g_liveN][c] = rms > 65535.0 ? 65535 : (uint16_t)rms;
+      double q = rms / 16.0;
+      g_liveBuf[g_liveN][c] = q > 255.0 ? 255 : (uint8_t)q;
     }
     g_liveN++;
     g_liveNext += emg::SCANS_PER_FRAME;
     g_liveWindows++;
     if (g_liveN >= perPkt) {
       if (liveChr.notifyEnabled(bleConn)) {
-        uint8_t pkt[2 + 2 + LIVE_MAX_BATCH * emg::NUM_CH * 2];
+        uint8_t pkt[4 + LIVE_MAX_BATCH * emg::NUM_CH];
         pkt[0] = 0xE1;                             // packet type: live RMS
         pkt[1] = g_liveN;                          // windows in this packet
         pkt[2] = g_liveFirstWin & 0xFF; pkt[3] = g_liveFirstWin >> 8;
         size_t len = 4;
         for (uint8_t w = 0; w < g_liveN; w++)
           for (uint8_t c = 0; c < emg::NUM_CH; c++) {
-            pkt[len++] = g_liveBuf[w][c] & 0xFF;
-            pkt[len++] = g_liveBuf[w][c] >> 8;
+            pkt[len++] = g_liveBuf[w][c];
           }
         liveChr.notify(bleConn, pkt, len);
       }
