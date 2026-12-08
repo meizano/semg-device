@@ -9,70 +9,95 @@
 body { margin:0; font:15px/1.45 system-ui, Segoe UI, Roboto, sans-serif; color:var(--fg); background:var(--bg); }
 main { max-width:980px; margin:0 auto; padding:16px; }
 h1 { font-size:1.5rem; margin:0 0 4px; }
+h3 { margin:0 0 6px; font-size:1.05rem; }
 .muted { color:var(--muted); }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
 .card { background:var(--card); border-radius:10px; padding:12px 14px; margin:10px 0; }
-button { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid #b7c0ca; background:#fff; cursor:pointer; }
+button, select { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid #b7c0ca; background:#fff; cursor:pointer; }
 button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
 button:disabled { opacity:.45; cursor:default; }
 button.sel { background:#dbe9ff; border-color:var(--accent); }
-.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:6px; }
 canvas { width:100%; height:260px; background:#fff; border:1px solid #d5dbe2; border-radius:8px; }
 .stat { font-variant-numeric:tabular-nums; }
 .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#aab; margin-right:6px; }
 .dot.on { background:var(--ok); } .dot.err { background:var(--bad); }
 .hint { font-size:13px; color:var(--muted); }
+.chk { display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid #cdd5de; border-radius:8px; background:#fff; }
+.chk span.sw { display:inline-block; width:12px; height:12px; border-radius:3px; }
 </style>
 </head>
 <body>
 <main>
-<h1>XIAO sEMG test</h1>
-<p class="muted">Test tool for the firmware in <code>acquisition/emg_1khz</code>. Bluetooth shows live RMS and sends gesture keys to the PC. USB shows raw frames and can record them. Use Chrome or Edge, opened from <code>http://localhost</code>.</p>
+<div class="row" style="justify-content:space-between">
+  <div>
+    <h1 data-i18n="title">XIAO sEMG test</h1>
+    <p class="muted" style="margin:0" data-i18n="subtitle">Test tool for the firmware in acquisition/emg_1khz.</p>
+  </div>
+  <div>
+    <label class="muted" for="lang" data-i18n="language">Language</label>
+    <select id="lang">
+      <option value="en">English</option>
+      <option value="id">Bahasa Indonesia</option>
+      <option value="ms">Bahasa Melayu</option>
+    </select>
+  </div>
+</div>
 
 <div class="card">
   <div class="row">
     <button id="btnBle" class="primary">Connect Bluetooth</button>
-    <span><span id="dotBle" class="dot"></span><span id="txtBle">not connected</span></span>
+    <span><span id="dotBle" class="dot"></span><span id="txtBle" data-i18n="notConnected">not connected</span></span>
     <span class="stat muted" id="statBle"></span>
   </div>
   <div class="row">
     <button id="btnUsb">Connect USB</button>
-    <span><span id="dotUsb" class="dot"></span><span id="txtUsb">not connected</span></span>
+    <span><span id="dotUsb" class="dot"></span><span id="txtUsb" data-i18n="notConnected">not connected</span></span>
     <span class="stat muted" id="statUsb"></span>
-    <button id="btnStat" disabled>Status (USB)</button>
+    <button id="btnStat" disabled data-i18n="btnStatus">Status (USB)</button>
   </div>
-  <p class="hint">Bluetooth needs the board to advertise (not connected to another host). USB needs the USB cable; the board then sends frames, and the status line shows the buffer.</p>
+  <p class="hint" data-i18n="hintConnect">Bluetooth needs the board to advertise (not connected to another host). USB needs the USB cable.</p>
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 6px">Live signal (Bluetooth, RMS per 10 ms window)</h3>
+  <h3 data-i18n="channelsTitle">Channels</h3>
+  <p class="hint" data-i18n="channelsHint">Choose the channels to show and record. The board still samples all six.</p>
+  <div class="row" id="channels"></div>
+  <div class="row">
+    <button id="btnAll" data-i18n="btnAll">All</button>
+  </div>
+</div>
+
+<div class="card">
+  <h3 data-i18n="liveTitle">Live signal</h3>
+  <p class="hint" data-i18n="liveHint">Bluetooth: RMS per 10 ms window. USB: raw ADC counts.</p>
   <canvas id="plot" width="940" height="260"></canvas>
   <div class="row stat" id="liveInfo"></div>
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 6px">Gesture label</h3>
-  <p class="hint">The selected label is written on every recorded row. Pressing a gesture button also sends its key to the PC (P1–P9 = 1–9, P10 = q, P11 = 0, P12 = w), over Bluetooth if connected, otherwise over USB.</p>
+  <h3 data-i18n="gestureTitle">Gesture label</h3>
+  <p class="hint" data-i18n="gestureHint">The selected label is written on every recorded row. Pressing a gesture button also sends its key to the PC.</p>
   <div class="grid" id="gestures"></div>
   <div class="row">
-    <button id="btnRest">Rest (no key)</button>
-    <span class="muted">Selected: <b id="selLabel">rest</b></span>
+    <button id="btnRest" data-i18n="btnRest">Rest (no key)</button>
+    <span class="muted"><span data-i18n="selected">Selected</span>: <b id="selLabel">rest</b></span>
   </div>
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 6px">Recording</h3>
+  <h3 data-i18n="recTitle">Recording</h3>
   <div class="row">
-    <button id="btnRec" class="primary" disabled>Start recording</button>
-    <button id="btnSave" disabled>Save CSV</button>
-    <button id="btnClear" disabled>Clear</button>
+    <button id="btnRec" class="primary" disabled data-i18n="btnStartRec">Start recording</button>
+    <button id="btnSave" disabled data-i18n="btnSave">Save CSV</button>
+    <button id="btnClear" disabled data-i18n="btnClear">Clear</button>
     <span class="stat" id="recInfo"></span>
   </div>
-  <p class="hint">Bluetooth recording stores the live RMS (100 per second). USB recording stores every raw and envelope sample (1000 per second) with the sequence number, so gaps show as jumps.</p>
+  <p class="hint" data-i18n="recHint">Bluetooth recording stores the live RMS (100 per second). USB recording stores every raw and envelope sample (1000 per second).</p>
 </div>
 
 <div class="card">
-  <h3 style="margin:0 0 6px">Log</h3>
+  <h3 data-i18n="logTitle">Log</h3>
   <div id="log" class="stat" style="max-height:160px;overflow:auto;font-size:13px;white-space:pre-wrap"></div>
 </div>
 </main>
@@ -87,30 +112,190 @@ const BLE_LIVE = "a5e10002-7c3e-4b8a-9d2f-5e6a1b0c3d47";
 const BLE_CTL  = "a5e10003-7c3e-4b8a-9d2f-5e6a1b0c3d47";
 const USB_VID  = 0x2886;
 const NCH = 6, SCANS = 10, FRAME_BYTES = 370;
+// [code, name (study name, same in all languages), key]
 const GESTURES = [
-  ["P1",  "Telunjuk Atas",     "1"], ["P2",  "Telunjuk Tengah", "2"], ["P3",  "Telunjuk Bawah", "3"],
-  ["P4",  "Middle Atas",       "4"], ["P5",  "Middle Tengah",   "5"], ["P6",  "Middle Bawah",   "6"],
-  ["P7",  "Manis Atas",        "7"], ["P8",  "Manis Tengah",    "8"], ["P9",  "Manis Bawah",    "9"],
-  ["P10", "Kelingking Atas",   "q"], ["P11", "Kelingking Tengah","0"], ["P12", "Kelingking Bawah","w"],
+  ["P1",  "Telunjuk Atas",      "1"], ["P2",  "Telunjuk Tengah",   "2"], ["P3",  "Telunjuk Bawah",   "3"],
+  ["P4",  "Middle Atas",        "4"], ["P5",  "Middle Tengah",     "5"], ["P6",  "Middle Bawah",     "6"],
+  ["P7",  "Manis Atas",         "7"], ["P8",  "Manis Tengah",      "8"], ["P9",  "Manis Bawah",      "9"],
+  ["P10", "Kelingking Atas",    "q"], ["P11", "Kelingking Tengah", "0"], ["P12", "Kelingking Bawah",   "w"],
 ];
+const COLORS = ["#1f6feb","#2e7d32","#c62828","#ef6c00","#6a1b9a","#00838f"];
+
+// ---------- translations ----------
+const I18N = {
+  en: {
+    title: "XIAO sEMG test",
+    subtitle: "Test tool for the firmware in acquisition/emg_1khz. Bluetooth shows live RMS and sends gesture keys to the PC. USB shows raw frames and can record them. Use Chrome or Edge, opened from http://localhost.",
+    language: "Language",
+    btnConnectBle: "Connect Bluetooth", btnDisconnectBle: "Disconnect Bluetooth",
+    btnConnectUsb: "Connect USB", btnDisconnectUsb: "Disconnect USB",
+    btnStatus: "Status (USB)",
+    notConnected: "not connected", connected: "connected", disconnected: "disconnected",
+    streaming: "streaming",
+    hintConnect: "Bluetooth needs the board to advertise (not connected to another host). USB needs the USB cable; the board then sends frames, and the status line shows the buffer.",
+    channelsTitle: "Channels",
+    channelsHint: "Choose the channels to show and record. The board still samples all six; this only selects what the app keeps.",
+    btnAll: "All",
+    liveTitle: "Live signal",
+    liveHint: "Bluetooth: RMS per 10 ms window. USB: raw ADC counts.",
+    gestureTitle: "Gesture label",
+    gestureHint: "The selected label is written on every recorded row. Pressing a gesture button also sends its key to the PC (P1–P9 = 1–9, P10 = q, P11 = 0, P12 = w), over Bluetooth if connected, otherwise over USB.",
+    btnRest: "Rest (no key)", selected: "Selected",
+    recTitle: "Recording",
+    btnStartRec: "Start recording", btnStopRec: "Stop recording", btnSave: "Save CSV", btnClear: "Clear",
+    recHint: "Bluetooth recording stores the live RMS (100 per second). USB recording stores every raw and envelope sample (1000 per second) with the sample index, so gaps show as jumps.",
+    logTitle: "Log",
+    liveInfo: "Bluetooth packets: {p}  windows: {w}   USB frames: {f}  bad: {b}  gaps: {g}   rows: {r}",
+    recRows: "recording: {r} rows",
+    recStarted: "recording ({mode}), label {label}",
+    recMode_usb: "USB raw, 1000 per second", recMode_ble: "Bluetooth RMS, 100 per second",
+    recStopped: "recording stopped: {r} rows",
+    saved: "saved {r} rows",
+    rowsCleared: "rows cleared",
+    noChannels: "select at least one channel",
+    keySentBle: "{code} {name}: key sent over Bluetooth",
+    keySentUsb: "{code} {name}: key sent over USB",
+    keyNotConnected: "{code} {name}: not connected, label set only",
+    bleConnected: "Bluetooth connected", bleDisconnected: "Bluetooth disconnected",
+    usbConnected: "USB connected", usbDisconnected: "USB disconnected",
+    statSent: "STAT sent; the status line will appear in the log",
+    errBle: "Bluetooth: {m}", errUsb: "USB: {m}", errUsbRead: "USB read: {m}",
+    noWebBle: "Web Bluetooth not available: use Chrome or Edge",
+    noWebSerial: "Web Serial not available: use Chrome or Edge",
+    scale: "scale 0..{max} counts",
+  },
+  id: {
+    title: "Uji XIAO sEMG",
+    subtitle: "Alat uji untuk firmware di acquisition/emg_1khz. Bluetooth menampilkan RMS langsung dan mengirim tombol gestur ke PC. USB menampilkan frame mentah dan dapat merekamnya. Gunakan Chrome atau Edge, dibuka dari http://localhost.",
+    language: "Bahasa",
+    btnConnectBle: "Hubungkan Bluetooth", btnDisconnectBle: "Putuskan Bluetooth",
+    btnConnectUsb: "Hubungkan USB", btnDisconnectUsb: "Putuskan USB",
+    btnStatus: "Status (USB)",
+    notConnected: "belum terhubung", connected: "terhubung", disconnected: "terputus",
+    streaming: "mengalir",
+    hintConnect: "Bluetooth memerlukan papan yang sedang mengiklankan diri (tidak terhubung ke perangkat lain). USB memerlukan kabel USB; papan kemudian mengirim frame, dan baris status menampilkan buffer.",
+    channelsTitle: "Kanal",
+    channelsHint: "Pilih kanal yang ditampilkan dan direkam. Papan tetap mengambil sampel dari keenam kanal; ini hanya memilih apa yang disimpan aplikasi.",
+    btnAll: "Semua",
+    liveTitle: "Sinyal langsung",
+    liveHint: "Bluetooth: RMS per jendela 10 ms. USB: nilai ADC mentah.",
+    gestureTitle: "Label gestur",
+    gestureHint: "Label yang dipilih ditulis pada setiap baris rekaman. Menekan tombol gestur juga mengirim tombolnya ke PC (P1–P9 = 1–9, P10 = q, P11 = 0, P12 = w), lewat Bluetooth jika terhubung, jika tidak lewat USB.",
+    btnRest: "Istirahat (tanpa tombol)", selected: "Dipilih",
+    recTitle: "Perekaman",
+    btnStartRec: "Mulai merekam", btnStopRec: "Hentikan rekaman", btnSave: "Simpan CSV", btnClear: "Hapus",
+    recHint: "Rekaman Bluetooth menyimpan RMS langsung (100 per detik). Rekaman USB menyimpan setiap sampel mentah dan envelope (1000 per detik) dengan indeks sampel, sehingga celah terlihat sebagai lompatan.",
+    logTitle: "Log",
+    liveInfo: "Paket Bluetooth: {p}  jendela: {w}   frame USB: {f}  rusak: {b}  celah: {g}   baris: {r}",
+    recRows: "merekam: {r} baris",
+    recStarted: "merekam ({mode}), label {label}",
+    recMode_usb: "USB mentah, 1000 per detik", recMode_ble: "RMS Bluetooth, 100 per detik",
+    recStopped: "rekaman dihentikan: {r} baris",
+    saved: "{r} baris disimpan",
+    rowsCleared: "baris dihapus",
+    noChannels: "pilih minimal satu kanal",
+    keySentBle: "{code} {name}: tombol dikirim lewat Bluetooth",
+    keySentUsb: "{code} {name}: tombol dikirim lewat USB",
+    keyNotConnected: "{code} {name}: belum terhubung, hanya label yang diatur",
+    bleConnected: "Bluetooth terhubung", bleDisconnected: "Bluetooth terputus",
+    usbConnected: "USB terhubung", usbDisconnected: "USB terputus",
+    statSent: "STAT dikirim; baris status akan muncul di log",
+    errBle: "Bluetooth: {m}", errUsb: "USB: {m}", errUsbRead: "Baca USB: {m}",
+    noWebBle: "Web Bluetooth tidak tersedia: gunakan Chrome atau Edge",
+    noWebSerial: "Web Serial tidak tersedia: gunakan Chrome atau Edge",
+    scale: "skala 0..{max} hitungan",
+  },
+  ms: {
+    title: "Ujian XIAO sEMG",
+    subtitle: "Alat ujian untuk perisian tegar di acquisition/emg_1khz. Bluetooth memaparkan RMS semasa dan menghantar kekunci gestur ke PC. USB memaparkan bingkai mentah dan boleh merakamnya. Gunakan Chrome atau Edge, dibuka dari http://localhost.",
+    language: "Bahasa",
+    btnConnectBle: "Sambung Bluetooth", btnDisconnectBle: "Putuskan Bluetooth",
+    btnConnectUsb: "Sambung USB", btnDisconnectUsb: "Putuskan USB",
+    btnStatus: "Status (USB)",
+    notConnected: "tidak bersambung", connected: "bersambung", disconnected: "terputus",
+    streaming: "menstrim",
+    hintConnect: "Bluetooth memerlukan papan mengiklankan dirinya (tidak bersambung ke hos lain). USB memerlukan kabel USB; papan kemudian menghantar bingkai, dan baris status menunjukkan penimbal.",
+    channelsTitle: "Saluran",
+    channelsHint: "Pilih saluran yang hendak dipaparkan dan direkodkan. Papan tetap mensampel keenam-enam saluran; ini hanya memilih apa yang disimpan oleh aplikasi.",
+    btnAll: "Semua",
+    liveTitle: "Isyarat langsung",
+    liveHint: "Bluetooth: RMS setiap tetingkap 10 ms. USB: nilai ADC mentah.",
+    gestureTitle: "Label gestur",
+    gestureHint: "Label yang dipilih ditulis pada setiap baris rekod. Menekan butang gestur juga menghantar kekuncinya ke PC (P1–P9 = 1–9, P10 = q, P11 = 0, P12 = w), melalui Bluetooth jika bersambung, jika tidak melalui USB.",
+    btnRest: "Rehat (tiada kekunci)", selected: "Dipilih",
+    recTitle: "Rakaman",
+    btnStartRec: "Mula merakam", btnStopRec: "Henti rakaman", btnSave: "Simpan CSV", btnClear: "Kosongkan",
+    recHint: "Rakaman Bluetooth menyimpan RMS semasa (100 sesaat). Rakaman USB menyimpan setiap sampel mentah dan sampul (1000 sesaat) dengan indeks sampel, supaya jurang kelihatan sebagai lompatan.",
+    logTitle: "Log",
+    liveInfo: "Paket Bluetooth: {p}  tetingkap: {w}   bingkai USB: {f}  rosak: {b}  jurang: {g}   baris: {r}",
+    recRows: "merakam: {r} baris",
+    recStarted: "merakam ({mode}), label {label}",
+    recMode_usb: "USB mentah, 1000 sesaat", recMode_ble: "RMS Bluetooth, 100 sesaat",
+    recStopped: "rakaman dihentikan: {r} baris",
+    saved: "{r} baris disimpan",
+    rowsCleared: "baris dikosongkan",
+    noChannels: "pilih sekurang-kurangnya satu saluran",
+    keySentBle: "{code} {name}: kekunci dihantar melalui Bluetooth",
+    keySentUsb: "{code} {name}: kekunci dihantar melalui USB",
+    keyNotConnected: "{code} {name}: tidak bersambung, hanya label ditetapkan",
+    bleConnected: "Bluetooth bersambung", bleDisconnected: "Bluetooth terputus",
+    usbConnected: "USB bersambung", usbDisconnected: "USB terputus",
+    statSent: "STAT dihantar; baris status akan muncul dalam log",
+    errBle: "Bluetooth: {m}", errUsb: "USB: {m}", errUsbRead: "Bacaan USB: {m}",
+    noWebBle: "Web Bluetooth tidak tersedia: gunakan Chrome atau Edge",
+    noWebSerial: "Web Serial tidak tersedia: gunakan Chrome atau Edge",
+    scale: "skala 0..{max} kiraan",
+  },
+};
 
 // ---------- state ----------
 const S = {
+  lang: "en",
+  channels: [true, true, true, true, true, true],
   ble: null, bleChar: {live: null, ctl: null}, bleCount: 0, bleWindows: 0, bleLast: null,
-  usb: null, usbReader: null, usbBuf: new Uint8Array(0), usbFrames: 0, usbBad: 0, usbLastSeq: null, usbGaps: 0,
-  usbLast: null, usbStatus: "",
-  label: "rest", rec: false, rows: [], recStart: 0,
+  usb: null, usbReader: null, usbBuf: new Uint8Array(0), usbFrames: 0, usbBad: 0, usbLastSeq: null, usbGaps: 0, usbLast: null,
+  label: "rest", rec: false, recMode: "ble", recChannels: null, rows: [], recStart: 0,
   liveHist: Array.from({length: 600}, () => new Array(NCH).fill(0)),  // ~6 s at 100 Hz
-  lastRms: new Array(NCH).fill(0),
 };
 
-// ---------- helpers ----------
+// ---------- i18n ----------
+function t(key, vars) {
+  const dict = I18N[S.lang] || I18N.en;
+  let s = dict[key] !== undefined ? dict[key] : I18N.en[key];
+  if (s === undefined) return key;
+  if (vars) for (const k in vars) s = s.split("{" + k + "}").join(String(vars[k]));
+  return s;
+}
+function applyLanguage() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  setBleButton(); setUsbButton(); setRecButton(); setLabelText(); renderChannels();
+  document.getElementById("txtBle").textContent = S.ble ? t("connected") : t("notConnected");
+  document.getElementById("txtUsb").textContent = S.usb ? t("connected") : t("notConnected");
+}
+function setBleButton() { document.getElementById("btnBle").textContent = S.ble ? t("btnDisconnectBle") : t("btnConnectBle"); }
+function setUsbButton() { document.getElementById("btnUsb").textContent = S.usb ? t("btnDisconnectUsb") : t("btnConnectUsb"); }
+function setRecButton() { document.getElementById("btnRec").textContent = S.rec ? t("btnStopRec") : t("btnStartRec"); }
+function setLabelText() {
+  const g = GESTURES.find(x => x[0] === S.label);
+  document.getElementById("selLabel").textContent = g ? `${g[0]} ${g[1]}` : t("btnRest");
+}
 function log(msg) {
   const el = document.getElementById("log");
-  const t = new Date().toLocaleTimeString();
-  el.textContent = `[${t}] ${msg}\n` + el.textContent;
+  const tm = new Date().toLocaleTimeString(S.lang === "en" ? "en-GB" : S.lang === "id" ? "id-ID" : "ms-MY");
+  el.textContent = `[${tm}] ${msg}\n` + el.textContent;
 }
-function setDot(id, state) { const d = document.getElementById(id); d.className = "dot" + (state ? " " + state : ""); }
+function setDot(id, state) { document.getElementById(id).className = "dot" + (state ? " " + state : ""); }
+function saveSettings() {
+  try { localStorage.setItem("xiaoSemgTest", JSON.stringify({lang: S.lang, channels: S.channels})); } catch (e) {}
+}
+function loadSettings() {
+  try {
+    const v = JSON.parse(localStorage.getItem("xiaoSemgTest") || "null");
+    if (v && I18N[v.lang]) S.lang = v.lang;
+    if (v && Array.isArray(v.channels) && v.channels.length === NCH) S.channels = v.channels.map(Boolean);
+  } catch (e) {}
+}
 
 // CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), same as emg_dsp.h
 function crc16(bytes, start, end) {
@@ -122,35 +307,57 @@ function crc16(bytes, start, end) {
   return crc;
 }
 
+// ---------- channels ----------
+function selectedChannels() { const out = []; for (let c = 0; c < NCH; c++) if (S.channels[c]) out.push(c); return out; }
+function renderChannels() {
+  const box = document.getElementById("channels");
+  box.innerHTML = "";
+  for (let c = 0; c < NCH; c++) {
+    const lab = document.createElement("label");
+    lab.className = "chk";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = S.channels[c];
+    cb.onchange = () => {
+      S.channels[c] = cb.checked;
+      if (selectedChannels().length === 0) { S.channels[c] = true; cb.checked = true; log(t("noChannels")); }
+      saveSettings();
+    };
+    const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = COLORS[c];
+    lab.appendChild(cb); lab.appendChild(sw);
+    lab.appendChild(document.createTextNode(` A${c}`));
+    box.appendChild(lab);
+  }
+}
+
 // ---------- gesture buttons ----------
 function buildGestures() {
   const box = document.getElementById("gestures");
+  box.innerHTML = "";
   for (const [code, name, key] of GESTURES) {
     const b = document.createElement("button");
-    b.textContent = `${code}  ${name}  (key ${key})`;
+    b.textContent = `${code}  ${name}  (${key})`;
     b.dataset.label = code;
     b.onclick = () => pressGesture(code, name);
     box.appendChild(b);
   }
-  document.getElementById("btnRest").onclick = () => selectLabel("rest");
 }
 function selectLabel(label) {
   S.label = label;
-  document.getElementById("selLabel").textContent = label;
   document.querySelectorAll("#gestures button").forEach(b => b.classList.toggle("sel", b.dataset.label === label));
   document.getElementById("btnRest").classList.toggle("sel", label === "rest");
+  setLabelText();
 }
 async function pressGesture(code, name) {
   selectLabel(code);
   const n = parseInt(code.slice(1), 10);
   if (S.ble && S.bleChar.ctl) {
     await S.bleChar.ctl.writeValueWithoutResponse(new Uint8Array([n]));
-    log(`${code} ${name}: key sent over Bluetooth`);
+    log(t("keySentBle", {code, name}));
   } else if (S.usb) {
     await usbWriteText(`GES ${n}\n`);
-    log(`${code} ${name}: key sent over USB`);
+    log(t("keySentUsb", {code, name}));
   } else {
-    log(`${code} ${name}: not connected, label set only`);
+    log(t("keyNotConnected", {code, name}));
   }
 }
 
@@ -163,9 +370,9 @@ async function connectBle() {
     });
     dev.addEventListener("gattserverdisconnected", () => {
       S.ble = null; S.bleChar = {live: null, ctl: null};
-      setDot("dotBle", "err"); document.getElementById("txtBle").textContent = "disconnected";
-      document.getElementById("btnBle").textContent = "Connect Bluetooth";
-      log("Bluetooth disconnected");
+      setDot("dotBle", "err"); document.getElementById("txtBle").textContent = t("disconnected");
+      setBleButton(); setRecButton();
+      log(t("bleDisconnected"));
     });
     const server = await dev.gatt.connect();
     const svc = await server.getPrimaryService(BLE_SVC);
@@ -174,11 +381,11 @@ async function connectBle() {
     await live.startNotifications();
     live.addEventListener("characteristicvaluechanged", onBleLive);
     S.ble = dev; S.bleChar = {live, ctl};
-    setDot("dotBle", "on"); document.getElementById("txtBle").textContent = "connected";
-    document.getElementById("btnBle").textContent = "Disconnect Bluetooth";
-    log("Bluetooth connected");
+    setDot("dotBle", "on"); document.getElementById("txtBle").textContent = t("connected");
+    setBleButton();
+    log(t("bleConnected"));
   } catch (e) {
-    log("Bluetooth: " + e.message);
+    log(t("errBle", {m: e.message}));
   }
 }
 function disconnectBle() { if (S.ble) S.ble.gatt.disconnect(); }
@@ -192,12 +399,9 @@ function onBleLive(ev) {
     if (off + NCH > d.length) break;
     const row = [];
     for (let c = 0; c < NCH; c++) row.push(d[off + c] * 16);   // firmware sends counts / 16
-    S.lastRms = row;
     S.liveHist.push(row); S.liveHist.shift();
     S.bleWindows++;
-    if (S.rec && S.recMode === "ble") {
-      S.rows.push({t: performance.now() - S.recStart, label: S.label, values: row});
-    }
+    if (S.rec && S.recMode === "ble") S.rows.push({t: performance.now() - S.recStart, label: S.label, values: row});
   }
   S.bleCount++;
   S.bleLast = performance.now();
@@ -209,22 +413,22 @@ async function connectUsb() {
     const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_VID }] });
     await port.open({ baudRate: 2000000 });
     S.usb = port;
-    setDot("dotUsb", "on"); document.getElementById("txtUsb").textContent = "connected";
-    document.getElementById("btnUsb").textContent = "Disconnect USB";
+    setDot("dotUsb", "on"); document.getElementById("txtUsb").textContent = t("connected");
+    setUsbButton();
     document.getElementById("btnStat").disabled = false;
     readUsb(port);
-    log("USB connected");
+    log(t("usbConnected"));
   } catch (e) {
-    log("USB: " + e.message);
+    log(t("errUsb", {m: e.message}));
   }
 }
 async function disconnectUsb() {
   S.usb = null;
   if (S.usbReader) { try { await S.usbReader.cancel(); } catch (e) {} }
-  setDot("dotUsb", ""); document.getElementById("txtUsb").textContent = "not connected";
-  document.getElementById("btnUsb").textContent = "Connect USB";
+  setDot("dotUsb", ""); document.getElementById("txtUsb").textContent = t("notConnected");
+  setUsbButton();
   document.getElementById("btnStat").disabled = true;
-  log("USB disconnected");
+  log(t("usbDisconnected"));
 }
 async function readUsb(port) {
   const reader = port.readable.getReader();
@@ -235,22 +439,21 @@ async function readUsb(port) {
       if (done) break;
       appendUsb(value);
     }
-  } catch (e) { log("USB read: " + e.message); }
+  } catch (e) { log(t("errUsbRead", {m: e.message})); }
   finally { reader.releaseLock(); }
 }
 function appendUsb(chunk) {
   const merged = new Uint8Array(S.usbBuf.length + chunk.length);
   merged.set(S.usbBuf); merged.set(chunk, S.usbBuf.length);
-  // Status reply (text 'STAT scans ...' line) can sit between frames: show it in the log.
+  // The status line ("STAT scans ...") can sit between frames: show it in the log.
   const txt = new TextDecoder("latin1").decode(merged);
   const si = txt.indexOf("STAT scans");
   if (si >= 0) {
     const ei = txt.indexOf("\n", si);
-    if (ei > si) { log(txt.slice(si, ei).trim()); }
+    if (ei > si) log(txt.slice(si, ei).trim());
   }
   let p = 0, n = merged.length;
   while (true) {
-    // find sync
     let i = -1;
     for (let k = p; k + 1 < n; k++) if (merged[k] === 0xA5 && merged[k + 1] === 0x5A) { i = k; break; }
     if (i < 0) { p = Math.max(0, n - 1); break; }
@@ -274,12 +477,8 @@ function appendUsb(chunk) {
         raw.push(dv.getUint16(rawOff + (s * NCH + c) * 2, true));
         env.push(dv.getUint32(envOff + (s * NCH + c) * 4, true));
       }
-      const rms = raw.map(v => v);            // show raw counts in the plot when USB is used
-      S.lastRms = rms;
-      S.liveHist.push(rms); S.liveHist.shift();
-      if (S.rec && S.recMode === "usb") {
-        S.rows.push({t: seq + s, label: S.label, values: raw, env});
-      }
+      S.liveHist.push(raw); S.liveHist.shift();
+      if (S.rec && S.recMode === "usb") S.rows.push({t: seq + s, label: S.label, values: raw, env});
     }
     p = i + FRAME_BYTES;
   }
@@ -292,34 +491,37 @@ async function usbWriteText(text) {
   w.releaseLock();
 }
 async function usbStatus() {
-  // The status reply is mixed into the binary stream; read it from the next frames' gap.
   await usbWriteText("STAT\n");
-  log("STAT sent; the status line will appear in the log");
+  log(t("statSent"));
 }
 
 // ---------- recording ----------
 function startRec() {
   S.rec = true; S.rows = []; S.recStart = performance.now();
   S.recMode = S.usb ? "usb" : "ble";
-  document.getElementById("btnRec").textContent = "Stop recording";
+  S.recChannels = selectedChannels();          // the channels kept at the time of recording
+  setRecButton();
   document.getElementById("btnSave").disabled = false;
   document.getElementById("btnClear").disabled = false;
-  log(`recording (${S.recMode === "usb" ? "USB raw, 1000/s" : "Bluetooth RMS, 100/s"}), label ${S.label}`);
+  log(t("recStarted", {mode: t("recMode_" + S.recMode), label: S.label}));
 }
 function stopRec() {
   S.rec = false;
-  document.getElementById("btnRec").textContent = "Start recording";
-  log(`recording stopped: ${S.rows.length} rows`);
+  setRecButton();
+  log(t("recStopped", {r: S.rows.length}));
 }
 function saveCsv() {
   if (S.rows.length === 0) return;
   const usb = S.recMode === "usb";
+  const ch = S.recChannels;
   const head = usb
-    ? ["sample_index","gesture","raw_ch1","raw_ch2","raw_ch3","raw_ch4","raw_ch5","raw_ch6","env_ch1","env_ch2","env_ch3","env_ch4","env_ch5","env_ch6"]
-    : ["t_ms","gesture","rms_ch1","rms_ch2","rms_ch3","rms_ch4","rms_ch5","rms_ch6"];
+    ? ["sample_index", "gesture", ...ch.map(c => `raw_ch${c + 1}`), ...ch.map(c => `env_ch${c + 1}`)]
+    : ["t_ms", "gesture", ...ch.map(c => `rms_ch${c + 1}`)];
   const lines = [head.join(",")];
   for (const r of S.rows) {
-    const cols = usb ? [r.t, r.label, ...r.values, ...r.env] : [Math.round(r.t), r.label, ...r.values];
+    const cols = usb
+      ? [r.t, r.label, ...ch.map(c => r.values[c]), ...ch.map(c => r.env[c])]
+      : [Math.round(r.t), r.label, ...ch.map(c => r.values[c])];
     lines.push(cols.join(","));
   }
   const blob = new Blob([lines.join("\n") + "\n"], {type: "text/csv"});
@@ -327,19 +529,18 @@ function saveCsv() {
   a.href = URL.createObjectURL(blob);
   a.download = `semg_${S.recMode}_${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
   a.click();
-  log(`saved ${S.rows.length} rows`);
+  log(t("saved", {r: S.rows.length}));
 }
 
 // ---------- drawing ----------
-const COLORS = ["#1f6feb","#2e7d32","#c62828","#ef6c00","#6a1b9a","#00838f"];
 function draw() {
   const cv = document.getElementById("plot"), ctx = cv.getContext("2d");
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
-  // scale: max over the history
+  const ch = selectedChannels();
   let max = 1;
-  for (const row of S.liveHist) for (const v of row) if (v > max) max = v;
-  for (let c = 0; c < NCH; c++) {
+  for (const row of S.liveHist) for (const c of ch) if (row[c] > max) max = row[c];
+  for (const c of ch) {
     ctx.strokeStyle = COLORS[c]; ctx.lineWidth = 1.5; ctx.beginPath();
     S.liveHist.forEach((row, i) => {
       const x = (i / (S.liveHist.length - 1)) * (W - 10) + 5;
@@ -349,28 +550,35 @@ function draw() {
     ctx.stroke();
   }
   ctx.fillStyle = "#5b6672"; ctx.font = "12px system-ui";
-  ctx.fillText(`scale 0..${Math.round(max)} counts; A0..A5 colours: ${COLORS.map((_, i) => "A" + i).join(" ")}`, 8, 14);
+  ctx.fillText(t("scale", {max: Math.round(max)}) + "   " + ch.map(c => "A" + c).join(" "), 8, 14);
   const now = performance.now();
-  const bleRate = S.bleLast && now - S.bleLast < 2000 ? "" : "";
-  document.getElementById("liveInfo").textContent =
-    `Bluetooth packets: ${S.bleCount}  windows: ${S.bleWindows}   USB frames: ${S.usbFrames}  bad: ${S.usbBad}  gaps: ${Math.round(S.usbGaps)}   rows: ${S.rows.length}`;
-  document.getElementById("statBle").textContent = S.bleLast && now - S.bleLast < 2000 ? "streaming" : "";
-  document.getElementById("statUsb").textContent = S.usbLast && now - S.usbLast < 2000 ? "streaming" : "";
-  document.getElementById("recInfo").textContent = S.rec ? `recording: ${S.rows.length} rows` : "";
+  const bleOn = S.bleLast && now - S.bleLast < 2000;
+  const usbOn = S.usbLast && now - S.usbLast < 2000;
+  document.getElementById("liveInfo").textContent = t("liveInfo", {
+    p: S.bleCount, w: S.bleWindows, f: S.usbFrames, b: S.usbBad, g: Math.round(S.usbGaps), r: S.rows.length });
+  document.getElementById("statBle").textContent = bleOn ? t("streaming") : "";
+  document.getElementById("statUsb").textContent = usbOn ? t("streaming") : "";
+  document.getElementById("recInfo").textContent = S.rec ? t("recRows", {r: S.rows.length}) : "";
 }
 
 // ---------- wiring ----------
 window.addEventListener("DOMContentLoaded", () => {
+  loadSettings();
+  document.getElementById("lang").value = S.lang;
   buildGestures();
   selectLabel("rest");
-  if (!("bluetooth" in navigator)) log("Web Bluetooth not available: use Chrome or Edge");
-  if (!("serial" in navigator)) log("Web Serial not available: use Chrome or Edge");
+  applyLanguage();
+  if (!("bluetooth" in navigator)) log(t("noWebBle"));
+  if (!("serial" in navigator)) log(t("noWebSerial"));
+  document.getElementById("lang").onchange = e => { S.lang = e.target.value; saveSettings(); applyLanguage(); };
+  document.getElementById("btnAll").onclick = () => { S.channels = S.channels.map(() => true); saveSettings(); renderChannels(); };
   document.getElementById("btnBle").onclick = () => S.ble ? disconnectBle() : connectBle();
   document.getElementById("btnUsb").onclick = () => S.usb ? disconnectUsb() : connectUsb();
   document.getElementById("btnStat").onclick = usbStatus;
   document.getElementById("btnRec").onclick = () => S.rec ? stopRec() : startRec();
   document.getElementById("btnSave").onclick = saveCsv;
-  document.getElementById("btnClear").onclick = () => { S.rows = []; log("rows cleared"); };
+  document.getElementById("btnClear").onclick = () => { S.rows = []; log(t("rowsCleared")); };
+  document.getElementById("btnRest").onclick = () => selectLabel("rest");
   setInterval(draw, 100);
 });
 </script>
