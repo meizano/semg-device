@@ -375,6 +375,7 @@ static void pumpBleLive(void) {
   if (bleConn != BLE_CONN_HANDLE_INVALID && !g_mtuAsked && millis() > g_mtuAt) {
     g_mtuAsked = true;
     Bluefruit.Connection(bleConn)->requestMtuExchange(247);
+    Bluefruit.Connection(bleConn)->requestConnectionParameter(6);    // 6 x 1.25 ms = 7.5 ms (shortest allowed)
   }
   const int perPkt = LIVE_MAX_BATCH;   // fixed: the link may stay at MTU 23 (20-byte payload)
   while (g_scanHead - g_liveNext >= emg::SCANS_PER_FRAME) {
