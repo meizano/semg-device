@@ -47,6 +47,7 @@
 #ifndef OUTPUT_BINARY
 #define OUTPUT_BINARY 1     // 1 = binary frames (emg_bridge.py). 0 = text lines for the Serial Monitor
 #endif
+#define LIVE_MAX_BATCH 5   // windows per BLE live packet (needs MTU >= 67)
 #ifndef BLE_ENABLE
 #define BLE_ENABLE 1        // 0 = USB only (smaller firmware, for timing tests)
 #endif
@@ -92,6 +93,7 @@ static int16_t  s_flt[STORE_SCANS][emg::NUM_CH];
 static uint32_t g_scanHead = 0;      // next scan to write
 static uint32_t g_scanTail = 0;      // oldest scan not yet sent (or dropped)
 static uint32_t g_bufDropped = 0;    // scans dropped by the 60% rule
+static uint32_t g_bytesSent = 0;     // bytes written to USB (for throughput checks)
 
 static uint32_t g_liveNext = 0;      // next scan starting a 10 ms live window
 static uint32_t g_liveWindows = 0;   // live windows formed (for the BLE window number)
@@ -243,6 +245,7 @@ static void pumpUsb(void) {
       size_t k = (size_t)room < g_pendLen - g_pendOff ? (size_t)room : g_pendLen - g_pendOff;
       Serial.write(g_pend + g_pendOff, k);
       g_pendOff += k;
+      g_bytesSent += k;
       if (g_pendOff < g_pendLen) return;
     }
     if (g_scanHead - g_scanTail < emg::SCANS_PER_FRAME) return;   // nothing new to send
@@ -319,7 +322,9 @@ static void onCtlWrite(uint16_t conn_hdl, BLECharacteristic* chr, uint8_t* data,
   if (len >= 1) sendGestureKey(data[0]);     // one byte 1..12 = gesture key
 }
 
-static void bleConnectCb(uint16_t h) { bleConn = h; }
+static uint32_t g_mtuAt = 0;          // when to ask for a larger MTU (after service discovery)
+static bool     g_mtuAsked = false;
+static void bleConnectCb(uint16_t h) { bleConn = h; g_mtuAt = millis() + 2000; g_mtuAsked = false; }
 static void bleDisconnectCb(uint16_t h, uint8_t reason) { (void)h; (void)reason; bleConn = BLE_CONN_HANDLE_INVALID; }
 
 static void bleSetup(void) {
@@ -338,7 +343,7 @@ static void bleSetup(void) {
   liveSvc.begin();
   liveChr.setProperties(CHR_PROPS_NOTIFY);
   liveChr.setPermission(SECMODE_OPEN, SECMODE_NO_ACCESS);
-  liveChr.setMaxLen(16);
+  liveChr.setMaxLen(2 + 2 + LIVE_MAX_BATCH * emg::NUM_CH * 2);
   liveChr.begin();
 
   ctlChr.setProperties(CHR_PROPS_WRITE_WO_RESP);
@@ -360,29 +365,62 @@ static void bleSetup(void) {
 }
 
 // Live RMS per 10 ms window (100 Hz) for the browser test tool. Not stored.
+// Windows are batched: one notification carries up to 5 windows (50 ms), which fits
+// a 247-byte MTU. The MTU is requested about 2 s after connecting, so the Windows
+// service discovery is not disturbed.
+static uint16_t g_liveBuf[LIVE_MAX_BATCH][emg::NUM_CH];
+static uint8_t  g_liveN = 0;
+static uint16_t g_liveFirstWin = 0;
+
 static void pumpBleLive(void) {
+  if (bleConn != BLE_CONN_HANDLE_INVALID && !g_mtuAsked && millis() > g_mtuAt) {
+    g_mtuAsked = true;
+    Bluefruit.Connection(bleConn)->requestMtuExchange(247);
+  }
+  int perPkt = 1;
+  if (bleConn != BLE_CONN_HANDLE_INVALID) {
+    int mtu = Bluefruit.Connection(bleConn)->getMtu();
+    perPkt = (mtu - 3 - 4) / (emg::NUM_CH * 2);       // ATT payload minus our header
+    if (perPkt > LIVE_MAX_BATCH) perPkt = LIVE_MAX_BATCH;
+    if (perPkt < 1) perPkt = 1;
+  }
   while (g_scanHead - g_liveNext >= emg::SCANS_PER_FRAME) {
-    if (bleConn != BLE_CONN_HANDLE_INVALID && liveChr.notifyEnabled(bleConn)) {
-      uint8_t pkt[2 + 2 + emg::NUM_CH * 2];
-      pkt[0] = 0xE1;                         // packet type: live RMS
-      pkt[1] = 1;                            // one window in this packet
-      uint16_t win = (uint16_t)g_liveWindows;
-      pkt[2] = win & 0xFF; pkt[3] = win >> 8;
-      for (uint8_t c = 0; c < emg::NUM_CH; c++) {
-        double sum = 0;
-        for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
-          const uint32_t pos = (g_liveNext + s) % STORE_SCANS;
-          double y = s_flt[pos][c];
-          sum += y * y;
-        }
-        double rms = sqrt(sum / emg::SCANS_PER_FRAME);
-        uint16_t r = rms > 65535.0 ? 65535 : (uint16_t)rms;
-        pkt[4 + 2 * c] = r & 0xFF; pkt[5 + 2 * c] = r >> 8;
-      }
-      liveChr.notify(bleConn, pkt, sizeof(pkt));
+    if (bleConn == BLE_CONN_HANDLE_INVALID) {        // not connected: nothing to keep
+      g_liveNext += emg::SCANS_PER_FRAME;
+      g_liveWindows++;
+      g_liveN = 0;
+      continue;
     }
+    if (g_liveN == 0) g_liveFirstWin = (uint16_t)g_liveWindows;
+    for (uint8_t c = 0; c < emg::NUM_CH; c++) {
+      double sum = 0;
+      for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
+        const uint32_t pos = (g_liveNext + s) % STORE_SCANS;
+        double y = s_flt[pos][c];
+        sum += y * y;
+      }
+      double rms = sqrt(sum / emg::SCANS_PER_FRAME);
+      g_liveBuf[g_liveN][c] = rms > 65535.0 ? 65535 : (uint16_t)rms;
+    }
+    g_liveN++;
     g_liveNext += emg::SCANS_PER_FRAME;
     g_liveWindows++;
+    if (g_liveN >= perPkt) {
+      if (liveChr.notifyEnabled(bleConn)) {
+        uint8_t pkt[2 + 2 + LIVE_MAX_BATCH * emg::NUM_CH * 2];
+        pkt[0] = 0xE1;                             // packet type: live RMS
+        pkt[1] = g_liveN;                          // windows in this packet
+        pkt[2] = g_liveFirstWin & 0xFF; pkt[3] = g_liveFirstWin >> 8;
+        size_t len = 4;
+        for (uint8_t w = 0; w < g_liveN; w++)
+          for (uint8_t c = 0; c < emg::NUM_CH; c++) {
+            pkt[len++] = g_liveBuf[w][c] & 0xFF;
+            pkt[len++] = g_liveBuf[w][c] >> 8;
+          }
+        liveChr.notify(bleConn, pkt, len);
+      }
+      g_liveN = 0;
+    }
   }
 }
 #endif
@@ -408,6 +446,7 @@ static void handleLine(const char* line) {
     Serial.print(" waiting "); Serial.print(g_scanHead - g_scanTail);
     Serial.print(" dropped_buffer "); Serial.print(g_bufDropped);
     Serial.print(" dropped_adc "); Serial.print(g_adcDropped);
+    Serial.print(" bytes_sent "); Serial.print(g_bytesSent);
     Serial.print(" host "); Serial.print(Serial ? 1 : 0);
     Serial.print(" adv_data "); Serial.print(g_addOk ? 1 : 0);
     Serial.print(" adv_start "); Serial.println(g_advOk ? 1 : 0);

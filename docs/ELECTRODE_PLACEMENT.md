@@ -4,7 +4,7 @@ Status: draft for the self-pilot. Items marked **[confirm]** are not yet decided
 
 ## 1. Scope
 
-- Arm: right forearm.
+- Arm: right forearm, underside (palm side) only. The 2 x 3 array is 9 cm wide, about half the forearm circumference.
 - Stage 1 (now): two sensors, A1 and A4, in the middle of the underside of the forearm.
 - Stage 2 (later): all six sensors in the 2 x 3 grid below. Stage 2 needs the full layout, which is not yet tested.
 
@@ -86,7 +86,7 @@ Record the following for each session:
 
 ## 10. Open decisions
 
-1. Confirm the array covers 9 cm around the forearm (all the way round), not only the underside. Earlier notes said the underside only.
+1. Confirmed: the array is on the underside only. The 9 cm width covers about half the circumference of the forearm.
 2. Confirm that row 1 is nearer the wrist.
 3. The skin preparation steps (section 6), to be decided in the experiment.
 4. Electrode spacing inside the module (from the datasheet).
