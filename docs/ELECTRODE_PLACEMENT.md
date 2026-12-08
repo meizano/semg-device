@@ -40,15 +40,18 @@ Looking at the underside of the right forearm, the hand is at the top of the pic
 |---|---|
 | Sensor body, along the arm (vertical in the grid) | 3.4 cm |
 | Sensor body, across the arm (width in the grid) | 3.0 cm |
-| Gap between sensors across the arm | **[confirm]** |
-| Gap between rows along the arm | **[confirm]** |
+| Gap between sensors across the arm | 0 cm (adjacent, confirmed) |
+| Gap between rows along the arm | 0 cm (adjacent, confirmed) |
+| Array width around the forearm (3 columns) | 9 cm |
+| Array height along the forearm (2 rows) | 6.8 cm |
+| Distance from the wrist crease to the top edge | 4 cm (confirmed) |
 | Electrode spacing inside one sensor | Set by the module. Check the module datasheet and record it here. |
 
 ## 5. Stage 1: A1 and A4 only
 
 - Place **A1** in the top row, middle column, and **A4** in the bottom row, middle column.
 - Both sit in the middle of the underside, on the same column, so the pair runs along the arm.
-- The centre-to-centre distance between A1 and A4 is 3.4 cm plus the row gap [confirm].
+- The centre-to-centre distance between A1 and A4 is 3.4 cm (adjacent rows, no gap).
 - The other grid positions (A0, A2, A3, A5) stay empty. Their channels float and show noise. Do not treat their readings as data.
 
 ## 6. Skin preparation **[to be decided in the experiment]**
@@ -83,7 +86,7 @@ Record the following for each session:
 
 ## 10. Open decisions
 
-1. The gap between sensors, across the arm and along the arm.
+1. Confirm the array covers 9 cm around the forearm (all the way round), not only the underside. Earlier notes said the underside only.
 2. Confirm that row 1 is nearer the wrist.
 3. The skin preparation steps (section 6), to be decided in the experiment.
 4. Electrode spacing inside the module (from the datasheet).

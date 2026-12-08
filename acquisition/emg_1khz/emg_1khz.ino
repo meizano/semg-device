@@ -1,54 +1,54 @@
 /*
-  emg_1khz.ino -- 6-channel sEMG acquisition at a fixed 1000 Hz
+  emg_1khz.ino -- 6-channel sEMG at a fixed 1000 Hz, with buffering and BLE (v2)
 
-  Board  : Seeed XIAO nRF52840 / XIAO nRF52840 Sense
-           Core "Seeed nRF52 Boards" (Seeeduino:nrf52)        -- recommended
-           Core "Seeed nRF52 mbed-enabled Boards" (Seeeduino:mbed) -- also works
-  Sensor : 6 x "Hello sEMG" (Cheez) analog outputs on A0..A5, powered from 3V3.
+  Board  : Seeed XIAO nRF52840 (non-Sense is fine: the sensors are on A0..A5, no IMU needed)
+           Core "Seeed nRF52 Boards" (Seeeduino:nrf52:xiaonRF52840)
+  Sensor : 6 x "Hello sEMG" (Cheez) analogue outputs on A0..A5, powered from 3V3.
            Keep every input <= 3.3 V and share ground with the XIAO.
 
-  How the timing works
-  --------------------
-  The old sketch sampled with analogRead() inside loop() and paced itself with
-  delayMicroseconds(1000). Every Serial.print and BLE poll added to that period,
-  so the real rate was about 150 Hz and irregular.
+  What the board does
+  -------------------
+  1. Sampling never stops. TIMER4 -> PPI -> SAADC scans all six channels every 1 ms
+     (EasyDMA into a 32-block ring). The CPU is not in the sampling path.
+  2. Every 10 ms the loop copies a block into a RAM store: raw ADC counts and the
+     band-passed signal (high-pass 20 Hz, notch 50 Hz, low-pass 150 Hz).
+  3. The store is a buffer for the PC link. When no PC has the USB port open, samples
+     keep being stored. When the store passes 60% of its capacity, the oldest samples
+     are dropped (the gap shows as a jump in the sequence number). A USB reconnect
+     sends the stored backlog first, then live frames.
+  4. USB output: binary frames, format v1 (emg_dsp.h), 10 scans per frame, 100 frames/s.
+     Text output (OUTPUT_BINARY 0) is for the Serial Monitor only.
+  5. BLE (advertised as XIAO-sEMG):
+       - HID keyboard service: the board types a key when a gesture key is sent
+         (P1..P12 -> 1..9, q, 0, w). Pair it to the PC like any keyboard.
+       - Live service a5e10001-...: RMS over each 10 ms window (100 Hz) for the
+         browser test tool. Not stored, so it is only a live view.
+       - Control characteristic: one byte 1..12 sends that gesture key over HID.
+  6. USB text commands (115200 baud, ignored by USB CDC; any terminal works):
+       GES <1..12>   send gesture key over HID (test)
+       STAT          print counters
 
-  Here the CPU is not in the sampling path at all:
-
-      TIMER4 (1 MHz, compare every 1000 us)
-         --PPI-->  SAADC SAMPLE: one scan of all 6 inputs (~72 us)
-                   results go by EasyDMA into a ring of RAM blocks
-      SAADC END (block of 10 scans full)
-         --PPI-->  SAADC START on the next block
-
-  loop() only drains finished blocks: it computes the envelope and sends one
-  binary frame per block (10 ms) over USB. If USB stalls, sampling continues;
-  up to 320 ms of backlog is absorbed by the ring. Anything older is dropped,
-  and the drop shows up as a jump in the frame sequence number.
-
-  Output
-  ------
-  OUTPUT_BINARY 1 : binary frames for emg_bridge.py (format in emg_dsp.h)
-  OUTPUT_BINARY 0 : CSV text "seq,r1..r6,p1..p6" for Serial Monitor checks
-  r = raw 12-bit ADC counts (0..4095 = 0..3.6 V), p = envelope (squared filtered signal).
-
-  Firmware stays one-way: it never reads from Serial and knows nothing about
-  sessions or phases. The sequence number only counts samples since power-on.
+  Frame contract (emg_dsp.h, binary frame v1): unchanged. Do not change it without a
+  version bump in emg_bridge.py.
 */
 
-#include <Arduino.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
 #include <nrf.h>
-#include <emg_dsp.h>   // lib/emg_dsp (Arduino library; see docs/BUILD.md)
-
-#if !defined(ARDUINO_ARCH_MBED)
-#include <Adafruit_TinyUSB.h>   // provides USB Serial on the non-mbed core
 #include <nrf_sdm.h>
-#endif
+#include <Adafruit_TinyUSB.h>
+#include <bluefruit.h>
+#include <emg_dsp.h>   // lib/emg_dsp (Arduino library; see docs/BUILD.md)
 
 // ============================ User config ============================
 
 #ifndef OUTPUT_BINARY
-#define OUTPUT_BINARY 1     // set to 0 to read the stream in Serial Monitor (emg_bridge.py needs 1)
+#define OUTPUT_BINARY 1     // 1 = binary frames (emg_bridge.py). 0 = text lines for the Serial Monitor
+#endif
+#ifndef BLE_ENABLE
+#define BLE_ENABLE 1        // 0 = USB only (smaller firmware, for timing tests)
 #endif
 
 static const uint32_t SAMPLE_RATE_HZ = 1000;   // must divide 1,000,000
@@ -61,9 +61,15 @@ static const float    LOWPASS_HZ     = 150.0f;
 // A0=P0.02=AIN0, A1=P0.03=AIN1, A2=P0.28=AIN4, A3=P0.29=AIN5, A4=P0.04=AIN2, A5=P0.05=AIN3
 static const uint8_t AIN_INDEX[emg::NUM_CH] = { 0, 1, 4, 5, 2, 3 };
 
+// Buffer for the PC link. One scan = 6 raw (u16) + 6 filtered (i16) = 24 bytes.
+// 4096 scans = 98 KB = about 4.1 s of capacity; the 60% rule keeps about 2.4 s.
+#define STORE_SCANS      4096
+#define KEEP_PERCENT     60                       // store is kept at or below 60% full
+#define KEEP_SCANS       (STORE_SCANS * KEEP_PERCENT / 100)
+
 // ======================= Acquisition internals =======================
 
-static const uint32_t NUM_BLOCKS     = 32;  // ring depth: 32 x 10 ms = 320 ms
+static const uint32_t NUM_BLOCKS     = 32;  // SAADC ring depth: 32 x 10 ms = 320 ms
 static const uint32_t BLOCK_SAMPLES  = (uint32_t)emg::SCANS_PER_FRAME * emg::NUM_CH;
 static const uint8_t  PPI_CH_SAMPLE  = 10;
 static const uint8_t  PPI_CH_RESTART = 11;
@@ -75,9 +81,20 @@ static int16_t g_ring[NUM_BLOCKS][BLOCK_SAMPLES] __attribute__((aligned(4)));
 // block n is already latched in hardware.
 static volatile uint32_t g_started = 0;
 
-static uint32_t g_consumed = 0;      // blocks handed to output so far
-static uint32_t g_dropped  = 0;      // blocks lost to ring overrun
+static uint32_t g_copied = 0;        // SAADC blocks copied into the store so far
+static uint32_t g_adcDropped = 0;    // blocks lost because the loop was too slow (SAADC ring)
+
 static emg::ChannelFilter g_filter[emg::NUM_CH];
+
+// Store: monotonic scan counters (scan index since boot). Position = index % STORE_SCANS.
+static uint16_t s_raw[STORE_SCANS][emg::NUM_CH];
+static int16_t  s_flt[STORE_SCANS][emg::NUM_CH];
+static uint32_t g_scanHead = 0;      // next scan to write
+static uint32_t g_scanTail = 0;      // oldest scan not yet sent (or dropped)
+static uint32_t g_bufDropped = 0;    // scans dropped by the 60% rule
+
+static uint32_t g_liveNext = 0;      // next scan starting a 10 ms live window
+static uint32_t g_liveWindows = 0;   // live windows formed (for the BLE window number)
 
 static void saadcIsr(void) {
   if (NRF_SAADC->EVENTS_STARTED) {
@@ -89,15 +106,12 @@ static void saadcIsr(void) {
   }
 }
 
-#if !defined(ARDUINO_ARCH_MBED)
-// The non-mbed core keeps its vector table in flash, so the handler is bound by name.
+// The Seeed nRF52 core keeps its vector table in flash, so the handler is bound by name.
 extern "C" void SAADC_IRQHandler(void) { saadcIsr(); }
-#endif
 
 static void startCrystalClock(void) {
   // The 1 kHz timebase is only as accurate as HFCLK: the crystal is ~20 ppm,
   // the internal RC oscillator up to a few percent.
-#if !defined(ARDUINO_ARCH_MBED)
   uint8_t sdEnabled = 0;
   sd_softdevice_is_enabled(&sdEnabled);
   if (sdEnabled) {
@@ -106,7 +120,6 @@ static void startCrystalClock(void) {
     while (!running) sd_clock_hfclk_is_running(&running);
     return;
   }
-#endif
   NRF_CLOCK->EVENTS_HFCLKSTARTED = 0;
   NRF_CLOCK->TASKS_HFCLKSTART = 1;
   while (!NRF_CLOCK->EVENTS_HFCLKSTARTED) { }
@@ -128,7 +141,6 @@ static void setupSaadc(void) {
         (SAADC_CH_CONFIG_TACQ_10us       << SAADC_CH_CONFIG_TACQ_Pos)   |
         (SAADC_CH_CONFIG_MODE_SE         << SAADC_CH_CONFIG_MODE_Pos)   |
         (SAADC_CH_CONFIG_BURST_Disabled  << SAADC_CH_CONFIG_BURST_Pos);
-    // PSELP value 1 = AnalogInput0, 2 = AnalogInput1, ...
     NRF_SAADC->CH[c].PSELP = (uint32_t)AIN_INDEX[c] + SAADC_CH_PSELP_PSELP_AnalogInput0;
   }
 
@@ -154,10 +166,6 @@ static void setupSaadc(void) {
   NRF_SAADC->EVENTS_STARTED = 0;
   NRF_SAADC->EVENTS_END     = 0;
 
-#if defined(ARDUINO_ARCH_MBED)
-  // mbed keeps the vector table in RAM; install the handler there.
-  NVIC_SetVector(SAADC_IRQn, (uint32_t)&saadcIsr);
-#endif
   NVIC_SetPriority(SAADC_IRQn, 3);
   NVIC_ClearPendingIRQ(SAADC_IRQn);
   NVIC_EnableIRQ(SAADC_IRQn);
@@ -187,43 +195,233 @@ static void startAcquisition(void) {
   NRF_TIMER4->TASKS_START = 1;           // first scan 1 ms from now
 }
 
-// ============================== Output ===============================
+// ============================ Store =================================
 
-static void sendBlock(uint32_t blockIndex) {
-  static uint16_t raw[emg::SCANS_PER_FRAME][emg::NUM_CH];
-  static uint32_t env[emg::SCANS_PER_FRAME][emg::NUM_CH];
-
+// Copy one complete SAADC block into the store. Runs in loop(), never in the ISR.
+static void copyBlock(uint32_t blockIndex) {
   const int16_t* src = g_ring[blockIndex % NUM_BLOCKS];
   for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
+    const uint32_t pos = (g_scanHead + s) % STORE_SCANS;
     for (uint8_t c = 0; c < emg::NUM_CH; c++) {
       int16_t v = src[s * emg::NUM_CH + c];      // single-ended can read slightly below 0
       uint16_t r = v < 0 ? 0 : (uint16_t)v;
-      raw[s][c] = r;
-      env[s][c] = g_filter[c].envelope(r);       // filters run even with no host attached
+      float y = g_filter[c].filter(r);            // filter state follows sample order
+      long yi = lroundf(y);
+      if (yi > 32767) yi = 32767;
+      if (yi < -32768) yi = -32768;
+      s_raw[pos][c] = r;
+      s_flt[pos][c] = (int16_t)yi;
     }
   }
+  g_scanHead += emg::SCANS_PER_FRAME;
 
-  if (!Serial) return;                           // no host has the port open
-
-  const uint32_t seq = blockIndex * emg::SCANS_PER_FRAME;
-
-#if OUTPUT_BINARY
-  static uint8_t frame[emg::FRAME_BYTES];
-  size_t n = emg::packFrame(frame, seq, raw, env);
-  Serial.write(frame, n);
-#else
-  static char text[emg::SCANS_PER_FRAME * 112];
-  size_t len = 0;
-  for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
-    len += snprintf(text + len, sizeof(text) - len,
-                    "%lu,%u,%u,%u,%u,%u,%u,%lu,%lu,%lu,%lu,%lu,%lu\n",
-                    (unsigned long)(seq + s),
-                    raw[s][0], raw[s][1], raw[s][2], raw[s][3], raw[s][4], raw[s][5],
-                    (unsigned long)env[s][0], (unsigned long)env[s][1], (unsigned long)env[s][2],
-                    (unsigned long)env[s][3], (unsigned long)env[s][4], (unsigned long)env[s][5]);
+  // 60% rule: keep at most KEEP_SCANS waiting; the oldest go first.
+  if (g_scanHead - g_scanTail > KEEP_SCANS) {
+    uint32_t newTail = g_scanHead - KEEP_SCANS;
+    g_bufDropped += newTail - g_scanTail;
+    g_scanTail = newTail;
   }
-  Serial.write((const uint8_t*)text, len);
+}
+
+// ============================ USB output ============================
+
+// The CDC transmit buffer is 256 bytes and a frame is 370, so a frame is written in
+// pieces as room appears. Nothing waits: whatever does not fit now is sent next loop.
+static uint8_t  g_pend[1300];        // one frame (binary) or one text block
+static size_t   g_pendLen = 0;
+static size_t   g_pendOff = 0;
+
+static void pumpUsb(void) {
+  if (!Serial) {                     // no host: drop the unsent piece, keep the store
+    g_pendLen = g_pendOff = 0;
+    return;
+  }
+  for (;;) {
+    if (g_pendOff < g_pendLen) {     // finish the frame already in progress
+      int room = Serial.availableForWrite();
+      if (room <= 0) return;
+      size_t k = (size_t)room < g_pendLen - g_pendOff ? (size_t)room : g_pendLen - g_pendOff;
+      Serial.write(g_pend + g_pendOff, k);
+      g_pendOff += k;
+      if (g_pendOff < g_pendLen) return;
+    }
+    if (g_scanHead - g_scanTail < emg::SCANS_PER_FRAME) return;   // nothing new to send
+#if OUTPUT_BINARY
+    uint16_t raw[emg::SCANS_PER_FRAME][emg::NUM_CH];
+    uint32_t env[emg::SCANS_PER_FRAME][emg::NUM_CH];
+    for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
+      const uint32_t pos = (g_scanTail + s) % STORE_SCANS;
+      for (uint8_t c = 0; c < emg::NUM_CH; c++) {
+        raw[s][c] = s_raw[pos][c];
+        int32_t y = s_flt[pos][c];
+        env[s][c] = (uint32_t)(y * y);            // squared band-passed signal
+      }
+    }
+    g_pendLen = emg::packFrame(g_pend, (uint32_t)g_scanTail, raw, env);
+#else
+    size_t len = 0;
+    for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
+      const uint32_t pos = (g_scanTail + s) % STORE_SCANS;
+      len += snprintf((char*)g_pend + len, sizeof(g_pend) - len,
+                      "%lu,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d
+",
+                      (unsigned long)(g_scanTail + s),
+                      s_raw[pos][0], s_raw[pos][1], s_raw[pos][2], s_raw[pos][3], s_raw[pos][4], s_raw[pos][5],
+                      s_flt[pos][0], s_flt[pos][1], s_flt[pos][2], s_flt[pos][3], s_flt[pos][4], s_flt[pos][5]);
+    }
+    g_pendLen = len;
 #endif
+    g_pendOff = 0;
+    g_scanTail += emg::SCANS_PER_FRAME;
+  }
+}
+
+// ============================ BLE ===================================
+
+#if BLE_ENABLE
+// Live service, same UUIDs as the earlier browser prototype (XIAO_nRF52840_sEMG).
+const uint8_t UUID_LIVE_SVC[16] = {0x47, 0x3D, 0x0C, 0x1B, 0x6A, 0x5E, 0x2F, 0x9D,
+                                   0x8A, 0x4B, 0x3E, 0x7C, 0x01, 0x00, 0xE1, 0xA5};
+const uint8_t UUID_LIVE_CHR[16] = {0x47, 0x3D, 0x0C, 0x1B, 0x6A, 0x5E, 0x2F, 0x9D,
+                                   0x8A, 0x4B, 0x3E, 0x7C, 0x02, 0x00, 0xE1, 0xA5};
+const uint8_t UUID_CTL_CHR[16]  = {0x47, 0x3D, 0x0C, 0x1B, 0x6A, 0x5E, 0x2F, 0x9D,
+                                   0x8A, 0x4B, 0x3E, 0x7C, 0x03, 0x00, 0xE1, 0xA5};
+
+BLEService        liveSvc(UUID_LIVE_SVC);
+BLECharacteristic liveChr(UUID_LIVE_CHR);
+BLECharacteristic ctlChr(UUID_CTL_CHR);
+BLEDis            bleDis;
+BLEHidAdafruit    blehid;
+volatile uint16_t bleConn = BLE_CONN_HANDLE_INVALID;
+
+// Gesture number 1..12 -> USB HID usage code. P1..P9 -> 1..9, P10 -> q, P11 -> 0, P12 -> w.
+static uint8_t usageForGesture(uint8_t g) {
+  if (g >= 1 && g <= 9) return (uint8_t)(0x1E + (g - 1));   // HID usage: 1 = 0x1E .. 9 = 0x26
+  if (g == 10) return 0x14;                                  // q
+  if (g == 11) return 0x27;                                  // 0
+  if (g == 12) return 0x1A;                                  // w
+  return 0;
+}
+
+static void sendGestureKey(uint8_t g) {
+  uint8_t usage = usageForGesture(g);
+  if (usage == 0) return;
+  uint8_t keys[6] = { usage, 0, 0, 0, 0, 0 };
+  blehid.keyboardReport(0, keys);            // press
+  delay(12);                                 // short hold so the PC sees the key
+  uint8_t none[6] = { 0, 0, 0, 0, 0, 0 };
+  blehid.keyboardReport(0, none);            // release
+}
+
+static void onCtlWrite(uint16_t conn_hdl, BLECharacteristic* chr, uint8_t* data, uint16_t len) {
+  (void)conn_hdl; (void)chr;
+  if (len >= 1) sendGestureKey(data[0]);     // one byte 1..12 = gesture key
+}
+
+static void bleConnectCb(uint16_t h) { bleConn = h; }
+static void bleDisconnectCb(uint16_t h, uint8_t reason) { (void)h; (void)reason; bleConn = BLE_CONN_HANDLE_INVALID; }
+
+static void bleSetup(void) {
+  Bluefruit.begin();
+  Bluefruit.setTxPower(4);
+  Bluefruit.setName("XIAO-sEMG");
+  Bluefruit.Periph.setConnectCallback(bleConnectCb);
+  Bluefruit.Periph.setDisconnectCallback(bleDisconnectCb);
+
+  bleDis.setManufacturer("Seeed");
+  bleDis.setModel("XIAO nRF52840 sEMG");
+  bleDis.begin();
+
+  blehid.begin();                            // HID keyboard service
+
+  liveSvc.begin();
+  liveChr.setProperties(CHR_PROPS_NOTIFY);
+  liveChr.setPermission(SECMODE_OPEN, SECMODE_NO_ACCESS);
+  liveChr.setMaxLen(16);
+  liveChr.begin();
+
+  ctlChr.setProperties(CHR_PROPS_WRITE_WO_RESP);
+  ctlChr.setPermission(SECMODE_NO_ACCESS, SECMODE_OPEN);
+  ctlChr.setMaxLen(4);
+  ctlChr.setWriteCallback(onCtlWrite);
+  ctlChr.begin();
+
+  Bluefruit.Advertising.addFlags(BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE);
+  Bluefruit.Advertising.addTxPower();
+  Bluefruit.Advertising.addAppearance(BLE_APPEARANCE_HID_KEYBOARD);
+  Bluefruit.Advertising.addService(blehid);  // HID keyboard: pairs with the PC
+  Bluefruit.ScanResponse.addName();
+  Bluefruit.ScanResponse.addService(liveSvc);
+  Bluefruit.Advertising.restartOnDisconnect(true);
+  Bluefruit.Advertising.setInterval(32, 244);
+  Bluefruit.Advertising.setFastTimeout(30);
+  Bluefruit.Advertising.start(0);
+}
+
+// Live RMS per 10 ms window (100 Hz) for the browser test tool. Not stored.
+static void pumpBleLive(void) {
+  while (g_scanHead - g_liveNext >= emg::SCANS_PER_FRAME) {
+    if (bleConn != BLE_CONN_HANDLE_INVALID && liveChr.notifyEnabled(bleConn)) {
+      uint8_t pkt[2 + 2 + emg::NUM_CH * 2];
+      pkt[0] = 0xE1;                         // packet type: live RMS
+      pkt[1] = 1;                            // one window in this packet
+      uint16_t win = (uint16_t)g_liveWindows;
+      pkt[2] = win & 0xFF; pkt[3] = win >> 8;
+      for (uint8_t c = 0; c < emg::NUM_CH; c++) {
+        double sum = 0;
+        for (uint8_t s = 0; s < emg::SCANS_PER_FRAME; s++) {
+          const uint32_t pos = (g_liveNext + s) % STORE_SCANS;
+          double y = s_flt[pos][c];
+          sum += y * y;
+        }
+        double rms = sqrt(sum / emg::SCANS_PER_FRAME);
+        uint16_t r = rms > 65535.0 ? 65535 : (uint16_t)rms;
+        pkt[4 + 2 * c] = r & 0xFF; pkt[5 + 2 * c] = r >> 8;
+      }
+      liveChr.notify(bleConn, pkt, sizeof(pkt));
+    }
+    g_liveNext += emg::SCANS_PER_FRAME;
+    g_liveWindows++;
+  }
+}
+#endif
+
+// ============================ USB commands ===========================
+
+static void handleLine(const char* line) {
+  if (strncmp(line, "GES ", 4) == 0) {
+    int g = atoi(line + 4);
+    if (g >= 1 && g <= 12) {
+#if BLE_ENABLE
+      sendGestureKey((uint8_t)g);
+      Serial.print("OK GES "); Serial.println(g);
+#else
+      Serial.println("ERR BLE disabled");
+#endif
+    } else {
+      Serial.println("ERR gesture 1..12");
+    }
+  } else if (strcmp(line, "STAT") == 0) {
+    Serial.print("STAT scans_in "); Serial.print(g_scanHead);
+    Serial.print(" sent_to "); Serial.print(g_scanTail);
+    Serial.print(" waiting "); Serial.print(g_scanHead - g_scanTail);
+    Serial.print(" dropped_buffer "); Serial.print(g_bufDropped);
+    Serial.print(" dropped_adc "); Serial.print(g_adcDropped);
+    Serial.print(" host "); Serial.println(Serial ? 1 : 0);
+  }
+}
+
+static void pumpCommands(void) {
+  static char line[32];
+  static uint8_t n = 0;
+  while (Serial.available() > 0) {
+    char ch = (char)Serial.read();
+    if (ch == '\n' || ch == '\r') {
+      if (n > 0) { line[n] = 0; handleLine(line); n = 0; }
+    } else if (n < sizeof(line) - 1) {
+      line[n++] = ch;
+    }
+  }
 }
 
 // ============================== Arduino ==============================
@@ -234,6 +432,9 @@ void setup() {
   for (uint8_t c = 0; c < emg::NUM_CH; c++)
     g_filter[c].init((float)SAMPLE_RATE_HZ, HIGHPASS_HZ, NOTCH_HZ, NOTCH_Q, LOWPASS_HZ);
 
+#if BLE_ENABLE
+  bleSetup();             // starts the SoftDevice; the HFCLK request below then uses it
+#endif
   startCrystalClock();
   setupSaadc();
   setupTimerAndPpi();
@@ -241,22 +442,29 @@ void setup() {
 }
 
 void loop() {
+  // 1. Move finished SAADC blocks into the store (filters run here, in order).
   const uint32_t started = g_started;
-  if (started < 2) return;
-  const uint32_t ready = started - 1;            // blocks [0, ready) are complete
-
-  // Block (started - NUM_BLOCKS) shares its slot with the block that starts
-  // next; keep one more block of margin and skip anything older.
-  if (started + 2 > NUM_BLOCKS) {
-    const uint32_t oldestSafe = started + 2 - NUM_BLOCKS;
-    if (g_consumed < oldestSafe) {
-      g_dropped += oldestSafe - g_consumed;
-      g_consumed = oldestSafe;
+  if (started >= 2) {
+    const uint32_t ready = started - 1;          // blocks [0, ready) are complete
+    if (started + 2 > NUM_BLOCKS) {
+      const uint32_t oldestSafe = started + 2 - NUM_BLOCKS;
+      if (g_copied < oldestSafe) {               // loop fell behind the SAADC ring
+        g_adcDropped += oldestSafe - g_copied;
+        g_copied = oldestSafe;
+      }
+    }
+    while (g_copied < ready) {
+      copyBlock(g_copied);
+      g_copied++;
     }
   }
 
-  while (g_consumed < ready) {
-    sendBlock(g_consumed);
-    g_consumed++;
-  }
+  // 2. Send to the PC when it is listening; otherwise the store keeps the data.
+  pumpUsb();
+
+  // 3. Live BLE view and HID test commands.
+#if BLE_ENABLE
+  pumpBleLive();
+#endif
+  pumpCommands();
 }
