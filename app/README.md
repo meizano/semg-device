@@ -22,5 +22,5 @@ Open `http://localhost:8765/` in Chrome or Edge (Web Bluetooth and Web Serial ne
 
 - Bluetooth shows and records RMS only; the raw samples come over USB.
 - The board sends the gesture key only if the PC has paired it as a keyboard.
-- The status reply from USB is written to the log by the firmware in the binary stream; check the board's counters with the Status button, and read the status line in the log.
+- The Status button (USB) writes the board status line to the log.
 - English only. No channel selection, no Excel export yet.

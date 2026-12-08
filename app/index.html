@@ -241,6 +241,13 @@ async function readUsb(port) {
 function appendUsb(chunk) {
   const merged = new Uint8Array(S.usbBuf.length + chunk.length);
   merged.set(S.usbBuf); merged.set(chunk, S.usbBuf.length);
+  // Status reply (text 'STAT scans ...' line) can sit between frames: show it in the log.
+  const txt = new TextDecoder("latin1").decode(merged);
+  const si = txt.indexOf("STAT scans");
+  if (si >= 0) {
+    const ei = txt.indexOf("\n", si);
+    if (ei > si) { log(txt.slice(si, ei).trim()); }
+  }
   let p = 0, n = merged.length;
   while (true) {
     // find sync
@@ -287,7 +294,7 @@ async function usbWriteText(text) {
 async function usbStatus() {
   // The status reply is mixed into the binary stream; read it from the next frames' gap.
   await usbWriteText("STAT\n");
-  log("STAT sent; the reply appears in the log in a few seconds");
+  log("STAT sent; the status line will appear in the log");
 }
 
 // ---------- recording ----------
