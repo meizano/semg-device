@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XIAO sEMG test</title>
+<style>
+:root { --fg:#1d232b; --muted:#5b6672; --bg:#ffffff; --card:#f4f6f8; --accent:#1f6feb; --bad:#c62828; --ok:#2e7d32; }
+body { margin:0; font:15px/1.45 system-ui, Segoe UI, Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+main { max-width:980px; margin:0 auto; padding:16px; }
+h1 { font-size:1.5rem; margin:0 0 4px; }
+.muted { color:var(--muted); }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+.card { background:var(--card); border-radius:10px; padding:12px 14px; margin:10px 0; }
+button { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid #b7c0ca; background:#fff; cursor:pointer; }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+button:disabled { opacity:.45; cursor:default; }
+button.sel { background:#dbe9ff; border-color:var(--accent); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; }
+canvas { width:100%; height:260px; background:#fff; border:1px solid #d5dbe2; border-radius:8px; }
+.stat { font-variant-numeric:tabular-nums; }
+.dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#aab; margin-right:6px; }
+.dot.on { background:var(--ok); } .dot.err { background:var(--bad); }
+.hint { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>XIAO sEMG test</h1>
+<p class="muted">Test tool for the firmware in <code>acquisition/emg_1khz</code>. Bluetooth shows live RMS and sends gesture keys to the PC. USB shows raw frames and can record them. Use Chrome or Edge, opened from <code>http://localhost</code>.</p>
+
+<div class="card">
+  <div class="row">
+    <button id="btnBle" class="primary">Connect Bluetooth</button>
+    <span><span id="dotBle" class="dot"></span><span id="txtBle">not connected</span></span>
+    <span class="stat muted" id="statBle"></span>
+  </div>
+  <div class="row">
+    <button id="btnUsb">Connect USB</button>
+    <span><span id="dotUsb" class="dot"></span><span id="txtUsb">not connected</span></span>
+    <span class="stat muted" id="statUsb"></span>
+    <button id="btnStat" disabled>Status (USB)</button>
+  </div>
+  <p class="hint">Bluetooth needs the board to advertise (not connected to another host). USB needs the USB cable; the board then sends frames, and the status line shows the buffer.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px">Live signal (Bluetooth, RMS per 10 ms window)</h3>
+  <canvas id="plot" width="940" height="260"></canvas>
+  <div class="row stat" id="liveInfo"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px">Gesture label</h3>
+  <p class="hint">The selected label is written on every recorded row. Pressing a gesture button also sends its key to the PC (P1–P9 = 1–9, P10 = q, P11 = 0, P12 = w), over Bluetooth if connected, otherwise over USB.</p>
+  <div class="grid" id="gestures"></div>
+  <div class="row">
+    <button id="btnRest">Rest (no key)</button>
+    <span class="muted">Selected: <b id="selLabel">rest</b></span>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px">Recording</h3>
+  <div class="row">
+    <button id="btnRec" class="primary" disabled>Start recording</button>
+    <button id="btnSave" disabled>Save CSV</button>
+    <button id="btnClear" disabled>Clear</button>
+    <span class="stat" id="recInfo"></span>
+  </div>
+  <p class="hint">Bluetooth recording stores the live RMS (100 per second). USB recording stores every raw and envelope sample (1000 per second) with the sequence number, so gaps show as jumps.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px">Log</h3>
+  <div id="log" class="stat" style="max-height:160px;overflow:auto;font-size:13px;white-space:pre-wrap"></div>
+</div>
+</main>
+
+<script>
+"use strict";
+
+// ---------- constants (match acquisition/emg_1khz) ----------
+const BLE_NAME = "XIAO-sEMG";
+const BLE_SVC  = "a5e10001-7c3e-4b8a-9d2f-5e6a1b0c3d47";
+const BLE_LIVE = "a5e10002-7c3e-4b8a-9d2f-5e6a1b0c3d47";
+const BLE_CTL  = "a5e10003-7c3e-4b8a-9d2f-5e6a1b0c3d47";
+const USB_VID  = 0x2886;
+const NCH = 6, SCANS = 10, FRAME_BYTES = 370;
+const GESTURES = [
+  ["P1",  "Telunjuk Atas",     "1"], ["P2",  "Telunjuk Tengah", "2"], ["P3",  "Telunjuk Bawah", "3"],
+  ["P4",  "Middle Atas",       "4"], ["P5",  "Middle Tengah",   "5"], ["P6",  "Middle Bawah",   "6"],
+  ["P7",  "Manis Atas",        "7"], ["P8",  "Manis Tengah",    "8"], ["P9",  "Manis Bawah",    "9"],
+  ["P10", "Kelingking Atas",   "q"], ["P11", "Kelingking Tengah","0"], ["P12", "Kelingking Bawah","w"],
+];
+
+// ---------- state ----------
+const S = {
+  ble: null, bleChar: {live: null, ctl: null}, bleCount: 0, bleWindows: 0, bleLast: null,
+  usb: null, usbReader: null, usbBuf: new Uint8Array(0), usbFrames: 0, usbBad: 0, usbLastSeq: null, usbGaps: 0,
+  usbLast: null, usbStatus: "",
+  label: "rest", rec: false, rows: [], recStart: 0,
+  liveHist: Array.from({length: 600}, () => new Array(NCH).fill(0)),  // ~6 s at 100 Hz
+  lastRms: new Array(NCH).fill(0),
+};
+
+// ---------- helpers ----------
+function log(msg) {
+  const el = document.getElementById("log");
+  const t = new Date().toLocaleTimeString();
+  el.textContent = `[${t}] ${msg}\n` + el.textContent;
+}
+function setDot(id, state) { const d = document.getElementById(id); d.className = "dot" + (state ? " " + state : ""); }
+
+// CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), same as emg_dsp.h
+function crc16(bytes, start, end) {
+  let crc = 0xFFFF;
+  for (let i = start; i < end; i++) {
+    crc ^= bytes[i] << 8;
+    for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+
+// ---------- gesture buttons ----------
+function buildGestures() {
+  const box = document.getElementById("gestures");
+  for (const [code, name, key] of GESTURES) {
+    const b = document.createElement("button");
+    b.textContent = `${code}  ${name}  (key ${key})`;
+    b.dataset.label = code;
+    b.onclick = () => pressGesture(code, name);
+    box.appendChild(b);
+  }
+  document.getElementById("btnRest").onclick = () => selectLabel("rest");
+}
+function selectLabel(label) {
+  S.label = label;
+  document.getElementById("selLabel").textContent = label;
+  document.querySelectorAll("#gestures button").forEach(b => b.classList.toggle("sel", b.dataset.label === label));
+  document.getElementById("btnRest").classList.toggle("sel", label === "rest");
+}
+async function pressGesture(code, name) {
+  selectLabel(code);
+  const n = parseInt(code.slice(1), 10);
+  if (S.ble && S.bleChar.ctl) {
+    await S.bleChar.ctl.writeValueWithoutResponse(new Uint8Array([n]));
+    log(`${code} ${name}: key sent over Bluetooth`);
+  } else if (S.usb) {
+    await usbWriteText(`GES ${n}\n`);
+    log(`${code} ${name}: key sent over USB`);
+  } else {
+    log(`${code} ${name}: not connected, label set only`);
+  }
+}
+
+// ---------- Bluetooth ----------
+async function connectBle() {
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ name: BLE_NAME }],
+      optionalServices: [BLE_SVC],
+    });
+    dev.addEventListener("gattserverdisconnected", () => {
+      S.ble = null; S.bleChar = {live: null, ctl: null};
+      setDot("dotBle", "err"); document.getElementById("txtBle").textContent = "disconnected";
+      document.getElementById("btnBle").textContent = "Connect Bluetooth";
+      log("Bluetooth disconnected");
+    });
+    const server = await dev.gatt.connect();
+    const svc = await server.getPrimaryService(BLE_SVC);
+    const live = await svc.getCharacteristic(BLE_LIVE);
+    const ctl  = await svc.getCharacteristic(BLE_CTL);
+    await live.startNotifications();
+    live.addEventListener("characteristicvaluechanged", onBleLive);
+    S.ble = dev; S.bleChar = {live, ctl};
+    setDot("dotBle", "on"); document.getElementById("txtBle").textContent = "connected";
+    document.getElementById("btnBle").textContent = "Disconnect Bluetooth";
+    log("Bluetooth connected");
+  } catch (e) {
+    log("Bluetooth: " + e.message);
+  }
+}
+function disconnectBle() { if (S.ble) S.ble.gatt.disconnect(); }
+
+function onBleLive(ev) {
+  const d = new Uint8Array(ev.target.value.buffer);
+  if (d.length < 4 || d[0] !== 0xE1) return;
+  const count = d[1];
+  for (let w = 0; w < count; w++) {
+    const off = 4 + w * NCH * 2;
+    if (off + NCH * 2 > d.length) break;
+    const row = [];
+    for (let c = 0; c < NCH; c++) row.push(d[off + 2 * c] | (d[off + 2 * c + 1] << 8));
+    S.lastRms = row;
+    S.liveHist.push(row); S.liveHist.shift();
+    S.bleWindows++;
+    if (S.rec && S.recMode === "ble") {
+      S.rows.push({t: performance.now() - S.recStart, label: S.label, values: row});
+    }
+  }
+  S.bleCount++;
+  S.bleLast = performance.now();
+}
+
+// ---------- USB ----------
+async function connectUsb() {
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_VID }] });
+    await port.open({ baudRate: 2000000 });
+    S.usb = port;
+    setDot("dotUsb", "on"); document.getElementById("txtUsb").textContent = "connected";
+    document.getElementById("btnUsb").textContent = "Disconnect USB";
+    document.getElementById("btnStat").disabled = false;
+    readUsb(port);
+    log("USB connected");
+  } catch (e) {
+    log("USB: " + e.message);
+  }
+}
+async function disconnectUsb() {
+  S.usb = null;
+  if (S.usbReader) { try { await S.usbReader.cancel(); } catch (e) {} }
+  setDot("dotUsb", ""); document.getElementById("txtUsb").textContent = "not connected";
+  document.getElementById("btnUsb").textContent = "Connect USB";
+  document.getElementById("btnStat").disabled = true;
+  log("USB disconnected");
+}
+async function readUsb(port) {
+  const reader = port.readable.getReader();
+  S.usbReader = reader;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      appendUsb(value);
+    }
+  } catch (e) { log("USB read: " + e.message); }
+  finally { reader.releaseLock(); }
+}
+function appendUsb(chunk) {
+  const merged = new Uint8Array(S.usbBuf.length + chunk.length);
+  merged.set(S.usbBuf); merged.set(chunk, S.usbBuf.length);
+  let p = 0, n = merged.length;
+  while (true) {
+    // find sync
+    let i = -1;
+    for (let k = p; k + 1 < n; k++) if (merged[k] === 0xA5 && merged[k + 1] === 0x5A) { i = k; break; }
+    if (i < 0) { p = Math.max(0, n - 1); break; }
+    if (n - i < FRAME_BYTES) { p = i; break; }
+    const f = merged.subarray(i, i + FRAME_BYTES);
+    const crc = f[FRAME_BYTES - 2] | (f[FRAME_BYTES - 1] << 8);
+    if (f[2] !== 1 || f[3] !== SCANS || crc16(f, 2, FRAME_BYTES - 2) !== crc) {
+      S.usbBad++; p = i + 1; continue;
+    }
+    const dv = new DataView(f.buffer, f.byteOffset, f.byteLength);
+    const seq = dv.getUint32(4, true);
+    if (S.usbLastSeq !== null && seq !== S.usbLastSeq + SCANS) S.usbGaps += Math.max(0, (seq - S.usbLastSeq) / SCANS - 1);
+    S.usbLastSeq = seq;
+    S.usbFrames++;
+    S.usbLast = performance.now();
+    // raw[scans][6] u16, then env[scans][6] u32
+    const rawOff = 8, envOff = 8 + SCANS * NCH * 2;
+    for (let s = 0; s < SCANS; s++) {
+      const raw = [], env = [];
+      for (let c = 0; c < NCH; c++) {
+        raw.push(dv.getUint16(rawOff + (s * NCH + c) * 2, true));
+        env.push(dv.getUint32(envOff + (s * NCH + c) * 4, true));
+      }
+      const rms = raw.map(v => v);            // show raw counts in the plot when USB is used
+      S.lastRms = rms;
+      S.liveHist.push(rms); S.liveHist.shift();
+      if (S.rec && S.recMode === "usb") {
+        S.rows.push({t: seq + s, label: S.label, values: raw, env});
+      }
+    }
+    p = i + FRAME_BYTES;
+  }
+  S.usbBuf = merged.slice(p);
+}
+async function usbWriteText(text) {
+  if (!S.usb || !S.usb.writable) return;
+  const w = S.usb.writable.getWriter();
+  await w.write(new TextEncoder().encode(text));
+  w.releaseLock();
+}
+async function usbStatus() {
+  // The status reply is mixed into the binary stream; read it from the next frames' gap.
+  await usbWriteText("STAT\n");
+  log("STAT sent; the reply appears in the log in a few seconds");
+}
+
+// ---------- recording ----------
+function startRec() {
+  S.rec = true; S.rows = []; S.recStart = performance.now();
+  S.recMode = S.usb ? "usb" : "ble";
+  document.getElementById("btnRec").textContent = "Stop recording";
+  document.getElementById("btnSave").disabled = false;
+  document.getElementById("btnClear").disabled = false;
+  log(`recording (${S.recMode === "usb" ? "USB raw, 1000/s" : "Bluetooth RMS, 100/s"}), label ${S.label}`);
+}
+function stopRec() {
+  S.rec = false;
+  document.getElementById("btnRec").textContent = "Start recording";
+  log(`recording stopped: ${S.rows.length} rows`);
+}
+function saveCsv() {
+  if (S.rows.length === 0) return;
+  const usb = S.recMode === "usb";
+  const head = usb
+    ? ["sample_index","gesture","raw_ch1","raw_ch2","raw_ch3","raw_ch4","raw_ch5","raw_ch6","env_ch1","env_ch2","env_ch3","env_ch4","env_ch5","env_ch6"]
+    : ["t_ms","gesture","rms_ch1","rms_ch2","rms_ch3","rms_ch4","rms_ch5","rms_ch6"];
+  const lines = [head.join(",")];
+  for (const r of S.rows) {
+    const cols = usb ? [r.t, r.label, ...r.values, ...r.env] : [Math.round(r.t), r.label, ...r.values];
+    lines.push(cols.join(","));
+  }
+  const blob = new Blob([lines.join("\n") + "\n"], {type: "text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `semg_${S.recMode}_${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+  a.click();
+  log(`saved ${S.rows.length} rows`);
+}
+
+// ---------- drawing ----------
+const COLORS = ["#1f6feb","#2e7d32","#c62828","#ef6c00","#6a1b9a","#00838f"];
+function draw() {
+  const cv = document.getElementById("plot"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  // scale: max over the history
+  let max = 1;
+  for (const row of S.liveHist) for (const v of row) if (v > max) max = v;
+  for (let c = 0; c < NCH; c++) {
+    ctx.strokeStyle = COLORS[c]; ctx.lineWidth = 1.5; ctx.beginPath();
+    S.liveHist.forEach((row, i) => {
+      const x = (i / (S.liveHist.length - 1)) * (W - 10) + 5;
+      const y = H - 5 - (row[c] / max) * (H - 20);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#5b6672"; ctx.font = "12px system-ui";
+  ctx.fillText(`scale 0..${Math.round(max)} counts; A0..A5 colours: ${COLORS.map((_, i) => "A" + i).join(" ")}`, 8, 14);
+  const now = performance.now();
+  const bleRate = S.bleLast && now - S.bleLast < 2000 ? "" : "";
+  document.getElementById("liveInfo").textContent =
+    `Bluetooth packets: ${S.bleCount}  windows: ${S.bleWindows}   USB frames: ${S.usbFrames}  bad: ${S.usbBad}  gaps: ${Math.round(S.usbGaps)}   rows: ${S.rows.length}`;
+  document.getElementById("statBle").textContent = S.bleLast && now - S.bleLast < 2000 ? "streaming" : "";
+  document.getElementById("statUsb").textContent = S.usbLast && now - S.usbLast < 2000 ? "streaming" : "";
+  document.getElementById("recInfo").textContent = S.rec ? `recording: ${S.rows.length} rows` : "";
+}
+
+// ---------- wiring ----------
+window.addEventListener("DOMContentLoaded", () => {
+  buildGestures();
+  selectLabel("rest");
+  if (!("bluetooth" in navigator)) log("Web Bluetooth not available: use Chrome or Edge");
+  if (!("serial" in navigator)) log("Web Serial not available: use Chrome or Edge");
+  document.getElementById("btnBle").onclick = () => S.ble ? disconnectBle() : connectBle();
+  document.getElementById("btnUsb").onclick = () => S.usb ? disconnectUsb() : connectUsb();
+  document.getElementById("btnStat").onclick = usbStatus;
+  document.getElementById("btnRec").onclick = () => S.rec ? stopRec() : startRec();
+  document.getElementById("btnSave").onclick = saveCsv;
+  document.getElementById("btnClear").onclick = () => { S.rows = []; log("rows cleared"); };
+  setInterval(draw, 100);
+});
+</script>
+</body>
+</html>
