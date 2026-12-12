@@ -1,6 +1,6 @@
 # Note: firmware v2 and the test app (2026-12-08)
 
-Status: tested on the non-Sense XIAO nRF52840 (COM18, board 2). Sensor checks are not done yet. Commits in `semg-device`: `1a5aa7d`, `d24c70b`, `c9372b5`, `bd5faa1`, `8858c5d`, `9b6116f`. Nothing is pushed.
+Status: tested on the non-Sense XIAO nRF52840 (COM18, board 2). Sensor checks are not done yet. Commits in `semg-device`: `1a5aa7d`, `d24c70b`, `c9372b5`, `bd5faa1`, `8858c5d`, `9b6116f`. Pushed to `origin/main` at `98f4b91`.
 
 ## 1. Summary
 
