@@ -3,12 +3,18 @@
 // IMU probe: tells a Seeed XIAO nRF52840 Sense (LSM6DS3TR-C IMU on Wire1, pins 16/17)
 // from the non-Sense board. Read the output on the serial port at any baud rate.
 // Expected: Sense -> ack at 0x6A and WHO_AM_I = 0x6A; non-Sense -> no ack.
+#include <Adafruit_TinyUSB.h>
 #include <Wire.h>
+#include <nrf.h>
 
 static void readWhoAmI(uint8_t addr) {
   Wire1.beginTransmission(addr);
   Wire1.write(0x0F);                 // WHO_AM_I register
-  Wire1.endTransmission(false);
+  uint8_t err = Wire1.endTransmission(true);
+  if (err != 0) {
+    Serial.print("no ack at 0x"); Serial.println(addr, HEX);
+    return;
+  }
   Wire1.requestFrom(addr, (uint8_t)1);
   if (Wire1.available()) {
     uint8_t id = Wire1.read();
@@ -37,8 +43,14 @@ static void runProbe() {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_LSM6DS3TR_C_POWER, OUTPUT);
-  digitalWrite(PIN_LSM6DS3TR_C_POWER, HIGH);   // power the IMU if present
+  // Power 6D_PWR (P1.08) with high drive (H0H1); standard drive sags under the
+  // LSM6DS3TR-C load and pulls Wire1 SDA/SCL low on XIAO nRF52840 Sense.
+  NRF_P1->PIN_CNF[8] = (GPIO_PIN_CNF_DIR_Output << GPIO_PIN_CNF_DIR_Pos)
+                     | (GPIO_PIN_CNF_INPUT_Disconnect << GPIO_PIN_CNF_INPUT_Pos)
+                     | (GPIO_PIN_CNF_PULL_Disabled << GPIO_PIN_CNF_PULL_Pos)
+                     | (GPIO_PIN_CNF_DRIVE_H0H1 << GPIO_PIN_CNF_DRIVE_Pos)
+                     | (GPIO_PIN_CNF_SENSE_Disabled << GPIO_PIN_CNF_SENSE_Pos);
+  NRF_P1->OUTSET = (1UL << 8);
   delay(100);
   Wire1.begin();
 }
