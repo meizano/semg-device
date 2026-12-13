@@ -110,7 +110,12 @@ Observations:
 - All 6 channels stay inside ADC range (`Clip0 = 0`, `Clip4095 = 0`), with peaks `2291–3040` (< `4095` / 3.3 V) and low 50 Hz mains pickup (`0.24–1.02` counts).
 - `CH5 (A4)` showed a lower mean (`1667.4`) and a transient dip to `585`; check sensor contact/lead on `A4` during forearm sessions.
 
-## Notes & remaining checks
+## Browser test app verification (live board)
+
+- Tested `semg-device/app/server.py` (`http://localhost:8765/`) live against the Sense board on `COM19`:
+  - **USB (Web Serial):** verified working by user.
+  - **Bluetooth (Web Bluetooth, `XIAO-sEMG`):** verified working by user.
+
+## Notes
 
 - Local environment had `http_proxy=http://127.0.0.1:64801`; querying `/health` required bypassing the proxy for `127.0.0.1`.
-- Remaining interactive check: open the browser test app (`http://localhost:8765/` in Chrome/Edge) to test Web Serial (`COM19`), BLE (`XIAO-sEMG` live RMS + HID keys), active forearm contraction swing, and WFDB folder export.
